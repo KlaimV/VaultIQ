@@ -1,0 +1,3279 @@
+<!DOCTYPE html>
+<html lang="uk" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>VaultIQ — Хмарна аналітика капіталу & Синхронізація балансів</title>
+  
+  <!-- Typography: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Tailwind CSS CDN with Custom Dark & Breakpoint Extensions -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        screens: {
+          'sm': '640px',
+          'md': '768px',
+          'lg': '1024px',
+          'xl': '1280px',
+          '2xl': '1536px'
+        },
+        extend: {
+          colors: {
+            oled: '#07080a',
+            surface: '#111317',
+            surfaceCard: 'rgba(17, 19, 23, 0.75)',
+            surfaceBorder: 'rgba(255, 255, 255, 0.08)',
+            emeraldGlow: '#10b981',
+            emeraldDark: '#047857',
+            accentCyan: '#06b6d4',
+            accentViolet: '#8b5cf6',
+            accentAmber: '#f59e0b'
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace']
+          },
+          boxShadow: {
+            'neon': '0 0 20px -3px rgba(16, 185, 129, 0.35)',
+            'neon-lg': '0 0 35px -5px rgba(16, 185, 129, 0.5)',
+            'glass': '0 8px 32px 0 rgba(0, 0, 0, 0.45)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Firebase SDK (Compat v10: App + Auth + Database + Firestore) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+  <style>
+    body {
+      background-color: #07080a;
+      color: #f3f4f6;
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      overflow-x: hidden;
+    }
+    
+    .glass-card {
+      background: rgba(17, 19, 23, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+    }
+
+    .glass-card-interactive {
+      background: rgba(17, 19, 23, 0.72);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .glass-card-interactive:hover {
+      border-color: rgba(16, 185, 129, 0.35);
+      background: rgba(22, 25, 30, 0.85);
+    }
+
+    .glass-nav {
+      background: rgba(10, 11, 14, 0.88);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    @keyframes pulse-glow {
+      0%, 100% {
+        box-shadow: 0 0 15px rgba(16, 185, 129, 0.4), 0 0 30px rgba(16, 185, 129, 0.2);
+      }
+      50% {
+        box-shadow: 0 0 25px rgba(16, 185, 129, 0.75), 0 0 45px rgba(16, 185, 129, 0.4);
+      }
+    }
+    .fab-glow {
+      animation: pulse-glow 3s infinite;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    @keyframes messageSlide {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    .chat-bubble-animate {
+      animation: messageSlide 0.2s ease-out forwards;
+    }
+
+    @keyframes toastIn {
+      from {
+        opacity: 0;
+        transform: translateY(-16px) scale(0.96);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+    .toast-animate {
+      animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(0.8);
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="bg-oled text-gray-100 min-h-screen antialiased flex flex-col selection:bg-emerald-500/30 selection:text-emerald-300">
+
+  <!-- ========================================== -->
+  <!-- 0. TOAST NOTIFICATION CONTAINER -->
+  <!-- ========================================== -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-[300] flex flex-col space-y-2 pointer-events-none max-w-sm w-full"></div>
+
+  <!-- ========================================== -->
+  <!-- 1. AUTHENTICATION OVERLAY (Shown if Logged Out) -->
+  <!-- ========================================== -->
+  <div id="authScreen" class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-oled/95 backdrop-blur-2xl">
+    <div class="glass-card rounded-3xl w-full max-w-md p-6 sm:p-8 space-y-5 border border-white/10 shadow-glass relative overflow-hidden">
+      <div class="absolute -top-20 -right-20 w-48 h-48 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
+
+      <!-- App Header -->
+      <div class="text-center space-y-1.5">
+        <div class="inline-flex w-14 h-14 rounded-2xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 p-0.5 shadow-neon">
+          <div class="w-full h-full bg-oled rounded-[14px] flex items-center justify-center">
+            <svg class="w-7 h-7 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <circle cx="12" cy="11" r="3"/>
+            </svg>
+          </div>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight text-white flex items-center justify-center gap-2">
+          VaultIQ <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">ONLINE CLOUD</span>
+        </h1>
+        <p class="text-xs text-gray-400">Хмарна база даних: <span class="font-mono text-emerald-400 font-semibold">Firebase RTDB</span></p>
+      </div>
+
+      <!-- Real Google Sign In Button -->
+      <button id="googleSignInBtn" class="w-full py-3.5 px-4 rounded-xl bg-white hover:bg-gray-100 text-gray-900 font-bold text-xs flex items-center justify-center space-x-3 transition-transform active:scale-95 shadow-lg cursor-pointer">
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+        </svg>
+        <span id="googleSignInBtnText">Швидкий вхід через Google</span>
+      </button>
+
+      <!-- Domain Warning Alert (if user has not authorized domain in Firebase) -->
+      <div id="domainAlertBox" class="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-[11px] text-amber-300 space-y-1 hidden">
+        <p class="font-bold flex items-center gap-1.5">
+          <span>⚠️</span> Важливе налаштування для Netlify:
+        </p>
+        <p class="text-[10px] text-gray-300 leading-relaxed">
+          Якщо при вході через Google пише «Unauthorized domain», додайте адресу <code class="font-mono text-white bg-black/40 px-1 py-0.5 rounded">vaultiqqq.netlify.app</code> у Firebase Console → Authentication → Settings → <b>Authorized domains</b>.
+        </p>
+      </div>
+
+      <div class="relative flex items-center justify-center">
+        <div class="border-t border-white/10 w-full"></div>
+        <span class="bg-surface px-3 text-[10px] text-gray-500 font-mono uppercase tracking-wider absolute">Або електронна пошта</span>
+      </div>
+
+      <!-- Auth Switcher Tabs: Sign In vs Sign Up -->
+      <div class="grid grid-cols-2 p-1 bg-surface rounded-xl border border-white/5 text-xs font-semibold">
+        <button id="authTabSignIn" type="button" class="py-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-all text-center cursor-pointer">
+          Увійти
+        </button>
+        <button id="authTabSignUp" type="button" class="py-2 rounded-lg text-gray-400 hover:text-white transition-all text-center cursor-pointer">
+          Реєстрація
+        </button>
+      </div>
+
+      <!-- Email Form -->
+      <form id="emailAuthForm" class="space-y-3 text-xs">
+        <!-- Display Name Field (shown only in SignUp mode) -->
+        <div id="authDisplayNameField" class="hidden">
+          <label class="block text-gray-400 font-medium mb-1">Ваше ім'я (необов'язково)</label>
+          <input type="text" id="authDisplayNameInput" placeholder="Олександр" class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 transition-colors" />
+        </div>
+
+        <div>
+          <label class="block text-gray-400 font-medium mb-1">Email адреса</label>
+          <input type="email" id="authEmailInput" required placeholder="investor@vaultiq.io" class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 transition-colors" />
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block text-gray-400 font-medium">Пароль</label>
+            <button type="button" id="forgotPasswordBtn" class="text-[10px] text-emerald-400 hover:underline cursor-pointer">Забули пароль?</button>
+          </div>
+          <input type="password" id="authPasswordInput" required minlength="6" placeholder="Мінімум 6 символів" class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 transition-colors" />
+        </div>
+
+        <div id="authErrorMessage" class="p-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-400 text-[11px] font-mono hidden"></div>
+        <div id="authSuccessMessage" class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-[11px] font-mono hidden"></div>
+
+        <div class="pt-1">
+          <button type="submit" id="authSubmitBtn" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400 hover:brightness-110 text-oled font-black text-xs transition-transform active:scale-95 shadow-neon cursor-pointer">
+            Увійти в кабінет
+          </button>
+        </div>
+      </form>
+
+      <!-- Demo / Local Mode Button -->
+      <div class="pt-2 border-t border-white/5 space-y-2">
+        <button id="quickDemoLoginBtn" type="button" class="w-full py-2.5 px-3 rounded-xl bg-surface hover:bg-white/5 border border-white/10 text-gray-300 font-medium text-xs flex items-center justify-center space-x-2 transition-colors cursor-pointer">
+          <span>⚡ Спробувати демо-режим (тільки цей пристрій)</span>
+        </button>
+        <p class="text-[10px] text-gray-500 text-center leading-relaxed">
+          🔒 Кожен користувач отримує окрему ізольовану коморку в базі даних (<code class="font-mono text-cyan-400">users/{uid}</code>). Ваші дані між іншими акаунтами не перетинаються.
+        </p>
+      </div>
+    </div>
+  </div>
+
+
+  <!-- ========================================== -->
+  <!-- 2. DESKTOP FIXED SIDEBAR NAVIGATION (lg:flex) -->
+  <!-- ========================================== -->
+  <aside class="hidden lg:flex fixed left-0 top-0 bottom-0 w-64 glass-card border-r border-white/10 flex-col z-40 p-5 justify-between">
+    <div class="space-y-6">
+      <div class="flex items-center space-x-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 p-0.5 shadow-neon">
+          <div class="w-full h-full bg-oled rounded-[10px] flex items-center justify-center">
+            <svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <circle cx="12" cy="11" r="3"/>
+            </svg>
+          </div>
+        </div>
+        <div>
+          <h2 class="text-base font-bold tracking-tight text-white flex items-center gap-1.5">
+            VaultIQ <span class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">CLOUD</span>
+          </h2>
+          <p class="text-[10px] text-gray-400 font-mono flex items-center gap-1.5">
+            <span id="desktopOnlineDot" class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+            <span id="desktopSyncStatusText">Firebase RTDB</span>
+          </p>
+        </div>
+      </div>
+
+      <!-- User Profile Card -->
+      <div class="p-3 rounded-2xl bg-surface/80 border border-white/5 space-y-2">
+        <div class="flex items-center space-x-3">
+          <div id="desktopUserAvatar" class="w-9 h-9 rounded-xl bg-emerald-500/20 border border-emerald-500/30 text-emerald-400 font-bold flex items-center justify-center text-xs overflow-hidden shrink-0">
+            <span id="desktopAvatarText">VQ</span>
+          </div>
+          <div class="flex-1 truncate">
+            <p id="desktopUserName" class="text-xs font-semibold text-gray-200 truncate">Користувач</p>
+            <p id="desktopUserEmail" class="text-[10px] font-mono text-gray-400 truncate">cloud@vaultiq.io</p>
+          </div>
+        </div>
+        <!-- Isolated Compartment Indicator -->
+        <div class="pt-1.5 border-t border-white/5 flex items-center justify-between text-[10px] font-mono">
+          <span class="text-gray-500">Коморка:</span>
+          <span id="desktopUserCompartment" class="text-cyan-400 truncate max-w-[130px] font-semibold" title="Ізольований шлях у базі даних">users/...</span>
+        </div>
+      </div>
+
+      <!-- Desktop Snapshot Trigger -->
+      <div>
+        <button id="desktopSnapshotBtn" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-emerald-500 via-emerald-400 to-teal-400 hover:brightness-110 text-oled font-extrabold text-xs flex items-center justify-center space-x-2 shadow-neon transition-transform active:scale-95 cursor-pointer">
+          <svg class="w-4 h-4 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          <span>Зафіксувати зліпок</span>
+        </button>
+        <p class="text-[9px] font-mono text-center text-gray-500 mt-1">Зберегти стан балансу на будь-яку дату</p>
+      </div>
+
+      <!-- Nav Links -->
+      <nav class="space-y-1.5">
+        <button class="nav-btn w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 transition-all cursor-pointer" data-target="tabDashboard">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span>Огляд капіталу</span>
+        </button>
+
+        <button class="nav-btn w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-all cursor-pointer" data-target="tabAnalytics">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          <span>Аналітика & Курси НБУ</span>
+        </button>
+
+        <button class="nav-btn w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-all cursor-pointer" data-target="tabAdvisor">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          <span class="flex-1 text-left">Aura AI Аналітик</span>
+          <span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400">AI</span>
+        </button>
+
+        <button class="nav-btn w-full flex items-center space-x-3 px-3.5 py-2.5 rounded-xl text-xs font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-all cursor-pointer" data-target="tabSettings">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span>Рахунки & Хмара</span>
+        </button>
+      </nav>
+    </div>
+
+    <!-- Currency & Sign Out -->
+    <div class="pt-6 border-t border-white/5 space-y-3">
+      <div>
+        <label class="block text-[10px] font-mono text-gray-500 mb-1">ОБРАНА ВАЛЮТА</label>
+        <select id="desktopCurrencySelector" class="w-full appearance-none bg-surface text-gray-200 text-xs font-mono font-medium px-3 py-2 rounded-xl border border-white/10 hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500 transition-colors cursor-pointer">
+          <option value="USD">USD ($)</option>
+          <option value="EUR">EUR (€)</option>
+          <option value="GBP">GBP (£)</option>
+          <option value="UAH">UAH (₴)</option>
+          <option value="PLN">PLN (zł)</option>
+          <option value="CAD">CAD ($)</option>
+          <option value="JPY">JPY (¥)</option>
+        </select>
+      </div>
+
+      <button id="desktopSignOutBtn" class="w-full py-2 px-3 rounded-xl bg-surface hover:bg-red-500/10 hover:text-red-400 border border-white/5 text-gray-400 text-xs font-medium flex items-center justify-center space-x-2 transition-colors cursor-pointer">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        <span>Вийти з акаунту</span>
+      </button>
+    </div>
+  </aside>
+
+
+  <!-- ========================================== -->
+  <!-- 3. MAIN APPLICATION VIEWPORT -->
+  <!-- ========================================== -->
+  <div class="flex-1 flex flex-col lg:pl-64 min-h-screen">
+    
+    <!-- Realtime Database Permission Denied Alert Banner -->
+    <div id="firebasePermissionAlert" class="hidden bg-red-600 text-white px-4 py-3 text-xs flex items-center justify-between z-[100] shadow-lg sticky top-0">
+      <div class="flex items-center space-x-2.5">
+        <span class="text-base">⚠️</span>
+        <span><b>Помилка доступу Firebase:</b> База даних Realtime Database заблокована правилами безпеки (Permission Denied). Дані між телефоном і комп'ютером не синхронізуються, доки ви не дозволите доступ у Firebase Console → Realtime Database → Rules.</span>
+      </div>
+      <a href="https://console.firebase.google.com/" target="_blank" class="shrink-0 ml-3 underline font-bold bg-white text-red-700 px-3 py-1 rounded-lg">
+        Відкрити правила в консолі
+      </a>
+    </div>
+
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 px-4 sm:px-6 py-3.5 bg-oled/90 backdrop-blur-md border-b border-white/5 flex items-center justify-between">
+      <div class="flex items-center space-x-2.5 lg:hidden">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-emerald-600 via-emerald-500 to-teal-400 p-0.5 shadow-neon">
+          <div class="w-full h-full bg-oled rounded-[10px] flex items-center justify-center">
+            <svg class="w-4 h-4 text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+              <circle cx="12" cy="11" r="3"/>
+            </svg>
+          </div>
+        </div>
+        <div>
+          <h1 class="text-sm font-bold tracking-tight text-white flex items-center gap-1.5">
+            VaultIQ <span class="text-[8px] font-mono px-1 py-0.2 rounded bg-emerald-500/20 text-emerald-400">ONLINE</span>
+          </h1>
+          <p id="mobileHeaderUserText" class="text-[9px] font-mono text-emerald-400 truncate max-w-[140px]">Синхронізація...</p>
+        </div>
+      </div>
+
+      <div class="hidden lg:flex items-center space-x-2 text-xs">
+        <span class="text-gray-400">Синхронізація:</span>
+        <div id="headerSyncBadge" class="font-mono text-emerald-400 font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1.5">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="headerSyncBadgeText">Firebase RTDB</span>
+        </div>
+      </div>
+
+      <!-- Live NBU Ticker in Header -->
+      <div id="headerNbuTicker" class="hidden xl:flex items-center space-x-2 text-xs">
+        <span class="text-gray-400">НБУ API:</span>
+        <div class="font-mono text-emerald-400 font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1.5" title="Офіційні курси Національного Банку України (bank.gov.ua)">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="headerNbuRatesText">Завантаження курсів НБУ...</span>
+        </div>
+      </div>
+
+      <div class="flex items-center space-x-2 sm:space-x-3">
+        <div class="relative lg:hidden">
+          <select id="mobileCurrencySelector" class="appearance-none bg-surface text-gray-200 text-xs font-mono font-medium pl-2.5 pr-6 py-1.5 rounded-lg border border-white/10 hover:border-emerald-500/50 focus:outline-none focus:border-emerald-500 cursor-pointer">
+            <option value="USD">USD ($)</option>
+            <option value="EUR">EUR (€)</option>
+            <option value="GBP">GBP (£)</option>
+            <option value="UAH">UAH (₴)</option>
+            <option value="PLN">PLN (zł)</option>
+            <option value="CAD">CAD ($)</option>
+            <option value="JPY">JPY (¥)</option>
+          </select>
+        </div>
+
+        <div class="hidden sm:flex items-center space-x-1.5 px-2.5 py-1 rounded-full bg-surface border border-white/5 text-[11px] font-mono text-gray-400">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          <span id="snapshotCountBadge">0 Зліпків</span>
+        </div>
+
+        <button id="mobileSignOutBtn" class="lg:hidden p-1.5 rounded-lg bg-surface border border-white/10 text-gray-400 hover:text-red-400 cursor-pointer" title="Вийти">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- CONTENT WORKSPACE -->
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 space-y-6 max-w-7xl w-full mx-auto pb-28 lg:pb-12">
+      
+      <!-- ========================================== -->
+      <!-- TAB 1: DASHBOARD VIEW -->
+      <!-- ========================================== -->
+      <div id="tabDashboard" class="space-y-6">
+        
+        <!-- Net Worth & Metrics Card -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div class="md:col-span-2 glass-card rounded-3xl p-5 sm:p-6 relative overflow-hidden flex flex-col justify-between">
+            <div class="absolute -right-10 -bottom-10 w-44 h-44 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+            <div class="flex items-center justify-between text-xs text-gray-400">
+              <span class="uppercase tracking-wider font-semibold text-[11px] text-gray-400 flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                Загальний чистий капітал (Net Worth)
+              </span>
+              <div id="growthBadge" class="flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-xs font-semibold font-mono bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/></svg>
+                <span id="growthPercentageText">+0.0%</span>
+              </div>
+            </div>
+
+            <div class="my-4">
+              <h2 id="totalNetWorthDisplay" class="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight font-mono text-white">
+                $0.00
+              </h2>
+              <p id="latestSnapshotDateText" class="text-[11px] font-mono text-gray-500 mt-1">Зліпків ще не записано</p>
+            </div>
+
+            <div class="grid grid-cols-3 gap-3 pt-3 border-t border-white/5 text-xs">
+              <div>
+                <p class="text-gray-400 text-[11px]">Ліквідна готівка</p>
+                <p id="liquidCashDisplay" class="font-mono font-bold text-gray-100 mt-0.5 text-sm sm:text-base">$0.00</p>
+              </div>
+              <div>
+                <p class="text-gray-400 text-[11px]">Інвестиції</p>
+                <p id="investmentsDisplay" class="font-mono font-bold text-emerald-400 mt-0.5 text-sm sm:text-base">$0.00</p>
+              </div>
+              <div>
+                <p class="text-gray-400 text-[11px]">Приріст (Дельта)</p>
+                <p id="monthlySavingsDisplay" class="font-mono font-bold text-accentCyan mt-0.5 text-sm sm:text-base">+$0.00</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Action & Snapshot Cadence Banner -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
+            <div>
+              <h3 class="text-xs uppercase tracking-wider font-semibold text-gray-400">Швидка фіксація залишків</h3>
+              <p class="text-xs text-gray-300 font-medium mt-1">Синхронізація на всіх пристроях</p>
+              <p class="text-[11px] text-gray-500 mt-1">Тисніть центральну кнопку <span class="text-emerald-400 font-bold">+</span> для запису суми на сьогодні або будь-яку дату в минулому.</p>
+            </div>
+
+            <button id="cardSnapshotTriggerBtn" class="w-full py-2.5 px-4 rounded-2xl bg-surface border border-emerald-500/30 hover:bg-emerald-500/10 text-emerald-400 font-bold text-xs flex items-center justify-center space-x-2 transition-all cursor-pointer">
+              <svg class="w-4 h-4 stroke-[2.5]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+              <span>Записати зліпок балансу</span>
+            </button>
+
+            <div class="pt-2 border-t border-white/5 flex items-center justify-between text-xs">
+              <span class="text-gray-400">Керування активами:</span>
+              <button class="nav-btn font-mono text-emerald-400 hover:underline text-xs cursor-pointer" data-target="tabSettings">Менеджер рахунків →</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Real Historical Time-Series Charts Grid -->
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          
+          <!-- Chart 1: True Historical Net Worth Curve -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-xs font-bold text-gray-200 uppercase tracking-wider">Динаміка зростання капіталу</h3>
+                <p class="text-[11px] text-gray-400">Хронологічна сума всіх збережених зліпків</p>
+              </div>
+              <div class="flex bg-surface p-0.5 rounded-lg border border-white/5 text-[10px] font-mono">
+                <button class="timeframe-btn px-2.5 py-1 rounded text-gray-400 hover:text-white cursor-pointer" data-days="30">30D</button>
+                <button class="timeframe-btn px-2.5 py-1 rounded text-gray-400 hover:text-white cursor-pointer" data-days="90">90D</button>
+                <button class="timeframe-btn px-2.5 py-1 rounded text-gray-400 hover:text-white cursor-pointer" data-days="365">1Y</button>
+                <button class="timeframe-btn px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-400 font-semibold cursor-pointer" data-days="ALL">ALL</button>
+              </div>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="netWorthChart"></canvas>
+            </div>
+          </div>
+
+          <!-- Chart 2: Multi-Account Historical Progression -->
+          <div class="glass-card rounded-3xl p-5 sm:p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h3 class="text-xs font-bold text-gray-200 uppercase tracking-wider">Історія окремих рахунків</h3>
+                <p class="text-[11px] text-gray-400">Динаміка кожного окремого рахунку за датами</p>
+              </div>
+              <button id="toggleChartTypeBtn" class="text-[10px] font-mono text-emerald-400 hover:text-emerald-300 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1 cursor-pointer">
+                <span>Вигляд: Лінії</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4"/></svg>
+              </button>
+            </div>
+            <div class="relative h-64 w-full">
+              <canvas id="multiAccountChart"></canvas>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Snapshot History Log Feed -->
+        <div class="space-y-3">
+          <div class="flex items-center justify-between px-1">
+            <div>
+              <h3 class="text-xs font-bold uppercase tracking-wider text-gray-300">Журнал зафіксованих зліпків</h3>
+              <p class="text-[11px] text-gray-500">Усі записи зберігаються у вашій персональній коморці в хмарі</p>
+            </div>
+            <span id="snapshotTotalLoggedBadge" class="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-surface border border-white/5 text-emerald-400">0 записів</span>
+          </div>
+
+          <div id="snapshotHistoryContainer" class="space-y-2"></div>
+        </div>
+
+      </div>
+
+
+      <!-- ========================================== -->
+      <!-- TAB 2: ANALYTICS & ASSET DIVERSIFICATION -->
+      <!-- ========================================== -->
+      <div id="tabAnalytics" class="space-y-6 hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div class="lg:col-span-2 glass-card rounded-3xl p-6 space-y-4">
+            <h3 class="text-sm font-bold text-white uppercase tracking-wider">Розподіл портфелю за категоріями</h3>
+            <p class="text-xs text-gray-400">Частки активів на основі останнього зафіксованого зліпку</p>
+            <div class="relative h-72 w-full flex items-center justify-center">
+              <canvas id="allocationDoughnutChart"></canvas>
+            </div>
+            <div id="allocationLegendContainer" class="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-3 border-t border-white/5 text-xs"></div>
+          </div>
+
+          <div class="glass-card rounded-3xl p-6 space-y-4">
+            <div class="flex items-center justify-between">
+              <div>
+                <h4 class="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center space-x-2">
+                  <span>🏛️ Офіційний курс НБУ</span>
+                </h4>
+                <p class="text-[11px] text-gray-400 mt-0.5" id="nbuExchangeDateText">Курс НБУ на: Завантаження...</p>
+              </div>
+              <button id="refreshNbuBtn" class="flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 text-[11px] font-mono border border-emerald-500/20 transition-all cursor-pointer" title="Оновити курс через API НБУ">
+                <svg id="refreshNbuIcon" class="w-3.5 h-3.5 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                <span>Оновити</span>
+              </button>
+            </div>
+
+            <!-- NBU API Connection Status Indicator -->
+            <div class="p-2.5 rounded-2xl bg-surface/90 border border-white/5 flex items-center justify-between text-xs font-mono">
+              <div class="flex items-center space-x-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="text-gray-400">bank.gov.ua:</span>
+                <span id="nbuApiStatusBadge" class="text-emerald-400 font-bold">Офіційний API</span>
+              </div>
+              <span class="text-[10px] text-gray-500 font-mono">Авто (30 хв)</span>
+            </div>
+
+            <!-- Official NBU Rates in UAH Grid -->
+            <div>
+              <p class="text-[10px] font-mono text-gray-400 uppercase tracking-wider mb-2">Офіційні курси валют до гривні (UAH)</p>
+              <div id="nbuOfficialRatesGrid" class="grid grid-cols-2 gap-2 text-xs font-mono"></div>
+            </div>
+
+            <!-- Cross-rates relative to selected base currency -->
+            <div class="pt-3 border-t border-white/5">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-[11px] font-bold text-gray-300">Крос-курси до обраної валюти (<span id="fxSelectedBaseCode" class="text-emerald-400">USD</span>)</span>
+                <span class="text-[10px] font-mono text-gray-400" id="fxLastUpdated">Base: USD</span>
+              </div>
+              <div id="fxMatrixList" class="space-y-1.5 text-xs font-mono"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+
+      <!-- ========================================== -->
+      <!-- TAB 3: AURA AI FINANCIAL ADVISOR -->
+      <!-- ========================================== -->
+      <div id="tabAdvisor" class="space-y-4 hidden flex-col h-[calc(100vh-140px)] max-w-4xl mx-auto">
+        <div class="glass-card rounded-2xl p-4 flex items-center justify-between border-emerald-500/20">
+          <div class="flex items-center space-x-3">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 text-lg font-bold shadow-neon">
+              ✦
+            </div>
+            <div>
+              <h3 class="text-xs font-bold text-white flex items-center gap-2">
+                Aura AI Wealth Analyst
+                <span class="text-[9px] font-mono text-emerald-400 px-1.5 py-0.2 rounded bg-emerald-500/10 border border-emerald-500/20">Хмарна синхронізація</span>
+              </h3>
+              <p class="text-[11px] text-gray-400">Аналіз швидкості накопичення за даними вашої бази</p>
+            </div>
+          </div>
+          <button id="clearChatBtn" class="text-xs text-gray-400 hover:text-red-400 font-mono transition-colors cursor-pointer">Очистити</button>
+        </div>
+
+        <div class="flex items-center space-x-2 overflow-x-auto no-scrollbar py-1">
+          <button class="ai-chip px-3 py-1.5 rounded-full text-xs bg-surface border border-white/10 hover:border-emerald-500/50 hover:text-emerald-400 whitespace-nowrap text-gray-300 font-medium cursor-pointer">
+            💡 Проаналізуй швидкість росту капіталу
+          </button>
+          <button class="ai-chip px-3 py-1.5 rounded-full text-xs bg-surface border border-white/10 hover:border-emerald-500/50 hover:text-emerald-400 whitespace-nowrap text-gray-300 font-medium cursor-pointer">
+            📈 5-річний прогноз за зліпками
+          </button>
+          <button class="ai-chip px-3 py-1.5 rounded-full text-xs bg-surface border border-white/10 hover:border-emerald-500/50 hover:text-emerald-400 whitespace-nowrap text-gray-300 font-medium cursor-pointer">
+            🛡️ Стрес-тест інфляції
+          </button>
+        </div>
+
+        <div id="chatMessagesContainer" class="flex-1 glass-card rounded-3xl p-4 sm:p-5 space-y-3.5 overflow-y-auto no-scrollbar text-xs leading-relaxed"></div>
+
+        <form id="advisorChatForm" class="flex items-center space-x-2 pt-2">
+          <div class="relative flex-1">
+            <input 
+              type="text" 
+              id="advisorUserInput" 
+              placeholder="Запитайте Aura про розподіл капіталу або динаміку заощаджень..." 
+              autocomplete="off"
+              class="w-full bg-surface text-gray-100 text-xs pl-4 pr-10 py-3 rounded-2xl border border-white/10 focus:outline-none focus:border-emerald-500 transition-colors placeholder-gray-500"
+            />
+            <button type="submit" class="absolute right-2 top-1/2 -translate-y-1/2 p-2 rounded-xl bg-emerald-500 text-oled hover:bg-emerald-400 transition-colors shadow-neon cursor-pointer">
+              <svg class="w-3.5 h-3.5 font-bold" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M12 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+        </form>
+      </div>
+
+
+      <!-- ========================================== -->
+      <!-- TAB 4: SETTINGS & DEDICATED ACCOUNTS MANAGER -->
+      <!-- ========================================== -->
+      <div id="tabSettings" class="space-y-6 hidden max-w-4xl mx-auto">
+        <!-- Accounts CRUD Deck -->
+        <div class="glass-card rounded-3xl p-6 space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/5">
+            <div>
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                Менеджер рахунків та активів
+              </h3>
+              <p class="text-xs text-gray-400 mt-0.5">Створення та видалення рахунків. Щоденний запис залишків ведеться через кнопку «+».</p>
+            </div>
+            <div class="flex items-center space-x-2">
+              <button id="seedStarterAccountsBtn" class="px-3 py-2 rounded-xl bg-surface hover:bg-white/10 border border-white/10 text-gray-300 font-medium text-xs flex items-center space-x-1.5 transition-colors cursor-pointer" title="Додати типові рахунки для швидкого старту">
+                <span>📦 Базові рахунки</span>
+              </button>
+              <button id="openNewAccountModalBtn" class="px-3.5 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-oled font-bold text-xs flex items-center space-x-1.5 shadow-neon transition-transform active:scale-95 cursor-pointer">
+                <svg class="w-4 h-4 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+                <span>Створити рахунок</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="managerAccountsList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
+        </div>
+
+        <!-- Firebase Cloud Integration Config Card -->
+        <div class="glass-card rounded-3xl p-6 space-y-5">
+          <div class="flex items-center justify-between pb-2 border-b border-white/5">
+            <div>
+              <h3 class="text-sm font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+                Синхронізація між пристроями & Ваша коморка
+              </h3>
+              <p class="text-xs text-gray-400 mt-0.5">Повна синхронізація в реальному часі через Firebase Realtime Database</p>
+            </div>
+            <span id="cloudStatusBadge" class="text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold">Хмара підключена</span>
+          </div>
+
+          <!-- User & Compartment Details -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="p-3.5 rounded-2xl bg-surface border border-white/5 space-y-1">
+              <p class="text-[10px] font-mono text-gray-400 uppercase tracking-wider">Поточний акаунт</p>
+              <p id="syncStatusUserEmail" class="font-bold text-gray-100 truncate">Завантаження...</p>
+              <p id="syncStatusUserUid" class="font-mono text-[10px] text-gray-500 truncate">UID: —</p>
+            </div>
+            <div class="p-3.5 rounded-2xl bg-surface border border-emerald-500/20 space-y-1 relative">
+              <div class="flex items-center justify-between">
+                <p class="text-[10px] font-mono text-emerald-400 uppercase tracking-wider font-semibold">Окрема коморка в базі</p>
+                <button id="copyCompartmentIdBtn" class="text-[10px] font-mono text-cyan-400 hover:underline cursor-pointer">Копіювати ID</button>
+              </div>
+              <p id="syncStatusUserCompartment" class="font-mono font-bold text-cyan-400 truncate">users/...</p>
+              <p class="text-[10px] text-gray-500">Повна ізоляція: лише ваш UID має доступ</p>
+            </div>
+          </div>
+
+          <!-- Cloud Sync Counts & Actions -->
+          <div class="p-4 rounded-2xl bg-surface border border-white/5 space-y-3 text-xs">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center space-x-4">
+                <div>
+                  <span class="text-gray-400 text-[11px]">Рахунків у хмарі:</span>
+                  <span id="syncCloudAccountsCount" class="font-mono font-bold text-emerald-400 ml-1">0</span>
+                </div>
+                <div>
+                  <span class="text-gray-400 text-[11px]">Зліпків у хмарі:</span>
+                  <span id="syncCloudSnapshotsCount" class="font-mono font-bold text-emerald-400 ml-1">0</span>
+                </div>
+              </div>
+              <p id="syncLastTimestamp" class="text-[10px] font-mono text-gray-500">Останнє оновлення: щойно</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+              <button id="forceSyncToCloudBtn" class="py-2.5 px-3 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-400 text-xs font-semibold flex items-center justify-center space-x-2 transition-all cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+                <span>Примусово надіслати в хмару</span>
+              </button>
+
+              <button id="forcePullFromCloudBtn" class="py-2.5 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-400 text-xs font-semibold flex items-center justify-center space-x-2 transition-all cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M9 19l3 3m0 0l3-3m-3 3V10"/></svg>
+                <span>Оновити дані з хмари</span>
+              </button>
+            </div>
+
+            <div class="pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center space-x-2">
+                <button id="exportBackupBtn" class="py-1.5 px-3 rounded-lg bg-surface/90 hover:bg-white/10 text-gray-300 text-xs font-mono border border-white/10 transition-colors cursor-pointer">
+                  ⬇️ Експорт бекапу (.json)
+                </button>
+                <label class="py-1.5 px-3 rounded-lg bg-surface/90 hover:bg-white/10 text-gray-300 text-xs font-mono border border-white/10 transition-colors cursor-pointer">
+                  ⬆️ Імпорт бекапу (.json)
+                  <input type="file" id="importBackupInput" accept=".json" class="hidden" />
+                </label>
+              </div>
+              <span class="text-[10px] text-gray-500 font-mono">Швидкий перенос або офлайн-копія</span>
+            </div>
+          </div>
+
+          <!-- Firebase Security Rules Guide Card -->
+          <div class="p-4 rounded-2xl bg-surface border border-emerald-500/20 space-y-3 text-xs">
+            <div class="flex items-center justify-between">
+              <div class="flex items-center space-x-2">
+                <span class="text-base">🛡️</span>
+                <div>
+                  <h4 class="font-bold text-gray-100">Правила безпеки бази даних Firebase (Rules)</h4>
+                  <p class="text-[11px] text-gray-400">Гарантія повної ізоляції для кожного користувача</p>
+                </div>
+              </div>
+              <button id="copyFirebaseRulesBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-400 border border-emerald-500/30 text-[11px] font-mono font-bold transition-all cursor-pointer">
+                📋 Копіювати правила
+              </button>
+            </div>
+
+            <p class="text-[11px] text-gray-300 leading-relaxed">
+              Щоб база даних не блокувала доступ і надійно розділяла коморки кожного акаунта, встановіть ці правила у <a href="https://console.firebase.google.com/" target="_blank" class="text-cyan-400 underline font-semibold">Firebase Console → Realtime Database → Rules</a>:
+            </p>
+
+            <pre class="bg-oled/90 border border-white/10 p-3 rounded-xl font-mono text-[11px] text-emerald-300 overflow-x-auto"><code>{
+  "rules": {
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    }
+  }
+}</code></pre>
+          </div>
+
+          <!-- Reset & Benchmark Utilities -->
+          <div class="pt-2 border-t border-white/5 space-y-2 text-xs">
+            <div class="flex items-center justify-between py-2">
+              <div>
+                <p class="font-medium text-gray-200">Відновити демонстраційні зліпки</p>
+                <p class="text-[10px] text-gray-400">Додати приклад історії за останні кілька місяців</p>
+              </div>
+              <button id="reseedDataBtn" class="text-xs font-mono text-emerald-400 hover:text-white px-3 py-1.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20 hover:bg-emerald-500/30 transition-all cursor-pointer">
+                Додати зразки
+              </button>
+            </div>
+
+            <div class="flex items-center justify-between py-2 border-t border-white/5">
+              <div>
+                <p class="font-medium text-red-400">Очистити всі зліпки в моїй коморці</p>
+                <p class="text-[10px] text-gray-400">Видалити всі збережені зрізи балансу з хмари та пристрою</p>
+              </div>
+              <button id="clearSnapshotsBtn" class="text-xs font-mono text-red-400 hover:text-white px-3 py-1.5 rounded-xl bg-red-500/10 border border-red-500/20 hover:bg-red-500/30 transition-all cursor-pointer">
+                Очистити історію
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </main>
+
+
+    <!-- ========================================== -->
+    <!-- 4. MOBILE-ONLY FIXED BOTTOM NAVIGATION -->
+    <!-- ========================================== -->
+    <nav class="lg:hidden fixed bottom-0 left-0 right-0 z-50 flex justify-center pointer-events-none">
+      <div class="w-full max-w-lg glass-nav px-4 py-2 pointer-events-auto relative flex items-center justify-between">
+        
+        <button class="nav-btn flex flex-col items-center space-y-1 py-1 px-3 text-emerald-400 transition-colors cursor-pointer" data-target="tabDashboard">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+          <span class="text-[10px] font-medium tracking-wide">Капітал</span>
+        </button>
+
+        <button class="nav-btn flex flex-col items-center space-y-1 py-1 px-3 text-gray-400 hover:text-gray-200 transition-colors cursor-pointer" data-target="tabAnalytics">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+          <span class="text-[10px] font-medium tracking-wide">Аналітика</span>
+        </button>
+
+        <!-- CENTRAL MOBILE FAB: LOG BALANCE SNAPSHOT -->
+        <div class="relative -top-5 flex flex-col items-center">
+          <button id="mobileFabSnapshotBtn" class="w-13 h-13 p-3.5 rounded-full bg-gradient-to-tr from-emerald-500 via-emerald-400 to-teal-300 text-oled fab-glow hover:scale-105 active:scale-95 transition-transform flex items-center justify-center font-extrabold shadow-neon-lg border-2 border-oled cursor-pointer" title="Зафіксувати зліпок">
+            <svg class="w-6 h-6 stroke-[3]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+          </button>
+          <span class="text-[9px] font-mono text-emerald-400 mt-1 font-semibold">ЗЛІПОК</span>
+        </div>
+
+        <button class="nav-btn flex flex-col items-center space-y-1 py-1 px-3 text-gray-400 hover:text-gray-200 transition-colors cursor-pointer" data-target="tabAdvisor">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/></svg>
+          <span class="text-[10px] font-medium tracking-wide">Advisor</span>
+        </button>
+
+        <button class="nav-btn flex flex-col items-center space-y-1 py-1 px-3 text-gray-400 hover:text-gray-200 transition-colors cursor-pointer" data-target="tabSettings">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+          <span class="text-[10px] font-medium tracking-wide">Рахунки</span>
+        </button>
+
+      </div>
+    </nav>
+
+  </div>
+
+
+  <!-- ========================================== -->
+  <!-- 5. RAPID "LOG BALANCE SNAPSHOT" MODAL -->
+  <!-- ========================================== -->
+  <div id="snapshotModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oled/80 backdrop-blur-md hidden transition-opacity">
+    <div class="glass-card rounded-3xl w-full max-w-lg p-6 space-y-4 border border-white/10 shadow-2xl relative max-h-[90vh] flex flex-col">
+      
+      <div class="flex items-center justify-between pb-3 border-b border-white/5 shrink-0">
+        <div class="flex items-center space-x-2.5">
+          <div class="w-8 h-8 rounded-xl bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+          </div>
+          <div>
+            <h3 class="text-sm font-bold text-white">Фіксація стану балансу</h3>
+            <p class="text-[10px] text-gray-400">Синхронізується з вашою хмарною коморкою</p>
+          </div>
+        </div>
+        <button id="closeSnapshotModalBtn" class="text-gray-400 hover:text-white p-1 rounded-lg cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="snapshotForm" class="space-y-4 text-xs overflow-y-auto no-scrollbar flex-1 pr-1">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <label class="block text-gray-400 font-medium mb-1">Дата зліпку</label>
+            <input 
+              type="date" 
+              id="snapshotDateInput" 
+              required 
+              class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 font-mono text-xs"
+            />
+          </div>
+          <div>
+            <label class="block text-gray-400 font-medium mb-1">Примітка (необов'язково)</label>
+            <input 
+              type="text" 
+              id="snapshotNoteInput" 
+              placeholder="e.g. Зарплата, Кінець місяця, Ріст ETF..." 
+              class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 text-xs"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-400 font-medium mb-2">Суми на рахунках на вибрану дату</label>
+          <div id="snapshotAccountInputsContainer" class="space-y-2.5"></div>
+        </div>
+
+        <div class="pt-2 flex space-x-2 shrink-0">
+          <button type="button" id="cancelSnapshotBtn" class="flex-1 py-2.5 rounded-xl bg-surface border border-white/10 text-gray-300 hover:text-white font-medium cursor-pointer">Скасувати</button>
+          <button type="submit" id="saveSnapshotSubmitBtn" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-oled font-bold transition-all shadow-neon cursor-pointer">Зберегти в хмару</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ========================================== -->
+  <!-- 6. CREATE NEW ACCOUNT MODAL (CRUD SEPARATED) -->
+  <!-- ========================================== -->
+  <div id="createAccountModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-oled/80 backdrop-blur-md hidden transition-opacity">
+    <div class="glass-card rounded-3xl w-full max-w-md p-6 space-y-4 border border-white/10 shadow-2xl relative">
+      <div class="flex items-center justify-between pb-3 border-b border-white/5">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+          Створити новий рахунок
+        </h3>
+        <button id="closeCreateAccountModalBtn" class="text-gray-400 hover:text-white p-1 rounded-lg cursor-pointer">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+
+      <form id="createAccountForm" class="space-y-3.5 text-xs">
+        <div>
+          <label class="block text-gray-400 font-medium mb-1">Назва рахунку</label>
+          <input type="text" id="newAccountName" required placeholder="e.g. Монобанк Гривня, Binance USDT, IBKR" class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-gray-400 font-medium mb-1">Категорія</label>
+            <select id="newAccountCategory" class="w-full bg-surface text-gray-100 px-3 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 cursor-pointer">
+              <option value="DebitCard">💳 Дебетова картка</option>
+              <option value="Checking">💵 Готівка / Рахунок</option>
+              <option value="Savings">🏦 Депозит / Сейф</option>
+              <option value="Investment">📈 Акції / Фонди (IBKR)</option>
+              <option value="Crypto">🪙 Крипто-гаманець</option>
+              <option value="RealEstate">🏢 Нерухомість</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-gray-400 font-medium mb-1">Валюта рахунку</label>
+            <select id="newAccountCurrency" class="w-full bg-surface text-gray-100 px-3 py-2.5 rounded-xl border border-white/10 focus:outline-none focus:border-emerald-500 cursor-pointer">
+              <option value="UAH">UAH (₴)</option>
+              <option value="USD">USD ($)</option>
+              <option value="EUR">EUR (€)</option>
+              <option value="GBP">GBP (£)</option>
+              <option value="PLN">PLN (zł)</option>
+              <option value="CAD">CAD ($)</option>
+              <option value="JPY">JPY (¥)</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label class="block text-gray-400 font-medium mb-1">Початковий баланс</label>
+          <input type="number" step="any" id="newAccountInitialBalance" required placeholder="10000.00" class="w-full bg-surface text-gray-100 px-3.5 py-2.5 rounded-xl border border-white/10 font-mono focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div class="pt-2 flex space-x-2">
+          <button type="button" id="cancelCreateAccountBtn" class="flex-1 py-2.5 rounded-xl bg-surface border border-white/10 text-gray-300 hover:text-white font-medium cursor-pointer">Скасувати</button>
+          <button type="submit" class="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:brightness-110 text-oled font-bold transition-all shadow-neon cursor-pointer">Створити і зберегти</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+
+  <!-- ========================================== -->
+  <!-- 7. UNIFIED CORE ARCHITECTURE & LOGIC -->
+  <!-- Firebase Auth + Realtime Database + UI Engine -->
+  <!-- ========================================== -->
+  <script src="config.js"></script>
+  <script>
+    /**
+     * Firebase Cloud Persistence & Device Sync Engine
+     * Project settings come from config.js
+     * Europe-West1 Realtime Database
+     */
+    const VaultFirebase = {
+      // Справжні налаштування лежать у config.js, якого немає в git (зразок: config.example.js).
+      // Без нього Firebase не запускається, і застосунок працює в демо-режимі.
+      config: window.VAULTIQ_CONFIG || null,
+
+      app: null,
+      auth: null,
+      rtdb: null,
+      currentUser: null,
+      isDemoMode: false,
+      isConnected: false,
+      activeListeners: [], // Tracks [{ ref, event, fn }] for clean unbinding
+      authMode: 'signin', // 'signin' | 'signup'
+
+      init() {
+        // 1. Try to restore cached active session for rapid display
+        const cachedSession = localStorage.getItem('vaultiq_active_session');
+        if (cachedSession) {
+          try {
+            const s = JSON.parse(cachedSession);
+            if (s && s.uid) {
+              this.currentUser = s;
+              this.isDemoMode = !!s.isDemo;
+              VaultStore.loadUserScopedData(s.uid);
+              this.onUserAuthenticated(s, false);
+            }
+          } catch (e) {
+            console.warn("Cached session parse error:", e);
+          }
+        }
+
+        // 2. Initialize Firebase SDK
+        try {
+          if (this.config && typeof firebase !== 'undefined') {
+            if (firebase.apps && firebase.apps.length > 0) {
+              this.app = firebase.apps[0];
+            } else {
+              this.app = firebase.initializeApp(this.config);
+            }
+            this.auth = firebase.auth();
+            this.rtdb = firebase.app().database(this.config.databaseURL);
+          }
+        } catch (e) {
+          console.warn("Firebase initialization warning:", e);
+        }
+
+        // 3. Monitor Realtime WebSocket Connection Presence (.info/connected)
+        if (this.rtdb) {
+          try {
+            this.rtdb.ref('.info/connected').on('value', snap => {
+              this.isConnected = !!snap.val();
+              this.updateConnectionStatus(this.isConnected);
+            });
+          } catch (e) {
+            console.warn("Presence listener notice:", e);
+          }
+        }
+
+        // 4. Listen for Auth State Changes
+        if (this.auth) {
+          this.auth.getRedirectResult().catch(err => {
+            console.warn("Google Redirect result info:", err);
+          });
+
+          this.auth.onAuthStateChanged(user => {
+            if (user) {
+              this.currentUser = {
+                uid: user.uid,
+                displayName: user.displayName,
+                email: user.email,
+                photoURL: user.photoURL,
+                isDemo: false
+              };
+              this.isDemoMode = false;
+              localStorage.setItem('vaultiq_active_session', JSON.stringify(this.currentUser));
+              
+              // Load scoped local data immediately
+              VaultStore.loadUserScopedData(user.uid);
+              this.onUserAuthenticated(user, true);
+
+              // Update user profile in their cloud compartment
+              this.updateCloudProfile(user);
+            } else {
+              if (this.isDemoMode && this.currentUser) {
+                // Keep demo mode active if user explicitly chose it
+                return;
+              }
+              this.currentUser = null;
+              this.isDemoMode = false;
+              localStorage.removeItem('vaultiq_active_session');
+              this.detachListeners();
+              VaultStore.resetState();
+              this.showAuthScreen();
+            }
+          });
+        }
+      },
+
+      updateConnectionStatus(online) {
+        const dot = document.getElementById('desktopOnlineDot');
+        const syncText = document.getElementById('desktopSyncStatusText');
+        const headerBadge = document.getElementById('headerSyncBadge');
+        const headerText = document.getElementById('headerSyncBadgeText');
+        const cloudBadge = document.getElementById('cloudStatusBadge');
+
+        if (online) {
+          if (dot) {
+            dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+          }
+          if (syncText) syncText.textContent = 'В мережі • RTDB';
+          if (headerBadge) {
+            headerBadge.className = 'font-mono text-emerald-400 font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/20 flex items-center gap-1.5';
+          }
+          if (headerText) headerText.textContent = 'В мережі • Синхронізація';
+          if (cloudBadge && !this.isDemoMode) {
+            cloudBadge.textContent = 'Хмара підключена • Онлайн';
+            cloudBadge.className = 'text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold';
+          }
+        } else {
+          if (dot) {
+            dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400';
+          }
+          if (syncText) syncText.textContent = 'Офлайн (локально)';
+          if (headerBadge) {
+            headerBadge.className = 'font-mono text-amber-400 font-semibold px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/20 flex items-center gap-1.5';
+          }
+          if (headerText) headerText.textContent = 'Офлайн режим';
+          if (cloudBadge && !this.isDemoMode) {
+            cloudBadge.textContent = 'Офлайн (локальний кеш)';
+            cloudBadge.className = 'text-[10px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 text-accentAmber border border-amber-500/20 font-bold';
+          }
+        }
+      },
+
+      updateCloudProfile(user) {
+        if (!this.rtdb || !user || !user.uid) return;
+        try {
+          const profileRef = this.rtdb.ref('users/' + user.uid + '/profile');
+          profileRef.update({
+            uid: user.uid,
+            email: user.email || '',
+            displayName: user.displayName || '',
+            photoURL: user.photoURL || '',
+            lastLoginAt: firebase.database.ServerValue.TIMESTAMP
+          }).catch(() => {});
+        } catch (e) {}
+      },
+
+      handleDbError(err) {
+        if (!err) return;
+        console.warn("Firebase Database notice:", err);
+        const alertBox = document.getElementById('firebasePermissionAlert');
+        if (alertBox && (err.code === 'PERMISSION_DENIED' || (err.message && err.message.toLowerCase().includes('permission')))) {
+          alertBox.classList.remove('hidden');
+        }
+      },
+
+      hidePermissionAlert() {
+        const alertBox = document.getElementById('firebasePermissionAlert');
+        if (alertBox) alertBox.classList.add('hidden');
+      },
+
+      showAuthScreen() { 
+        const el = document.getElementById('authScreen');
+        if (el) el.classList.remove('hidden'); 
+      },
+
+      hideAuthScreen() { 
+        const el = document.getElementById('authScreen');
+        if (el) el.classList.add('hidden'); 
+      },
+
+      onUserAuthenticated(user, syncCloud = true) {
+        this.hideAuthScreen();
+        const displayName = user.displayName || (user.email ? user.email.split('@')[0] : 'Investor');
+        const email = user.email || 'cloud.user@vaultiq.io';
+        const uid = user.uid;
+        
+        // 1. Sidebar profile
+        const nameEl = document.getElementById('desktopUserName');
+        if (nameEl) nameEl.textContent = displayName;
+        const emailEl = document.getElementById('desktopUserEmail');
+        if (emailEl) emailEl.textContent = email;
+        const compEl = document.getElementById('desktopUserCompartment');
+        if (compEl) {
+          compEl.textContent = this.isDemoMode ? 'users/demo_local' : ('users/' + uid.substring(0, 8) + '...');
+          compEl.title = 'Повний шлях: users/' + uid;
+        }
+
+        // Avatar
+        const avatarContainer = document.getElementById('desktopUserAvatar');
+        if (avatarContainer) {
+          if (user.photoURL) {
+            avatarContainer.innerHTML = `<img src="${user.photoURL}" class="w-full h-full object-cover rounded-xl" alt="avatar"/>`;
+          } else {
+            const initials = displayName.substring(0, 2).toUpperCase();
+            avatarContainer.innerHTML = `<span class="text-emerald-400 font-bold">${initials}</span>`;
+          }
+        }
+
+        // 2. Mobile indicators
+        const mobileUserText = document.getElementById('mobileHeaderUserText');
+        if (mobileUserText) {
+          mobileUserText.textContent = this.isDemoMode ? '⚠️ Демо-режим' : ('👤 ' + displayName);
+        }
+
+        // 3. Settings card indicators
+        const syncEmailEl = document.getElementById('syncStatusUserEmail');
+        if (syncEmailEl) {
+          syncEmailEl.textContent = this.isDemoMode ? 'Демо-режим (тільки цей пристрій)' : email;
+        }
+        const syncUidEl = document.getElementById('syncStatusUserUid');
+        if (syncUidEl) {
+          syncUidEl.textContent = 'UID: ' + uid;
+        }
+        const syncCompEl = document.getElementById('syncStatusUserCompartment');
+        if (syncCompEl) {
+          syncCompEl.textContent = 'users/' + uid + '/';
+        }
+
+        const cloudBadge = document.getElementById('cloudStatusBadge');
+        if (cloudBadge) {
+          if (this.isDemoMode) {
+            cloudBadge.textContent = 'Тільки локально (Демо)';
+            cloudBadge.className = 'text-[10px] font-mono px-2.5 py-1 rounded-full bg-amber-500/10 text-accentAmber border border-amber-500/20 font-bold';
+          } else {
+            cloudBadge.textContent = 'Хмара підключена • Онлайн';
+            cloudBadge.className = 'text-[10px] font-mono px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 font-bold';
+          }
+        }
+
+        // 4. Attach Realtime Database Listeners for this isolated user compartment
+        if (syncCloud && uid && !this.isDemoMode) {
+          this.bindCloudDatabaseSync(uid);
+        } else {
+          VaultUI.renderAll();
+        }
+      },
+
+      detachListeners() {
+        this.activeListeners.forEach(item => {
+          try {
+            item.ref.off(item.event, item.fn);
+          } catch (e) {
+            console.warn("Unbind listener notice:", e);
+          }
+        });
+        this.activeListeners = [];
+      },
+
+      // Full Cross-Device Realtime Synchronization
+      bindCloudDatabaseSync(uid) {
+        if (!this.rtdb || !uid || this.isDemoMode) return;
+
+        // Clean up previous listeners first
+        this.detachListeners();
+
+        try {
+          const userRoot = this.rtdb.ref('users/' + uid);
+
+          // 1. Settings listener (Current Currency sync across devices)
+          const settingsRef = userRoot.child('settings');
+          const settingsHandler = snap => {
+            const data = snap.val();
+            if (data && data.currentCurrency && data.currentCurrency !== VaultStore.state.currentCurrency) {
+              VaultStore.state.currentCurrency = data.currentCurrency;
+              const desktopSel = document.getElementById('desktopCurrencySelector');
+              const mobileSel = document.getElementById('mobileCurrencySelector');
+              if (desktopSel) desktopSel.value = data.currentCurrency;
+              if (mobileSel) mobileSel.value = data.currentCurrency;
+              VaultStore.saveUserScopedData();
+              VaultUI.renderAll();
+            }
+          };
+          settingsRef.on('value', settingsHandler);
+          this.activeListeners.push({ ref: settingsRef, event: 'value', fn: settingsHandler });
+
+          // 2. Accounts listener (Realtime updates from phone or PC)
+          const accountsRef = userRoot.child('accounts');
+          const accountsHandler = snap => {
+            const data = snap.val();
+            if (data && Object.keys(data).length > 0) {
+              const accs = Object.keys(data).map(k => ({ id: k, ...data[k] }));
+              VaultStore.state.accounts = accs;
+            } else {
+              VaultStore.state.accounts = [];
+            }
+            VaultStore.saveUserScopedData();
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.renderAll();
+          };
+          accountsRef.on('value', accountsHandler, err => {
+            console.error("RTDB accounts read notice:", err);
+            this.handleDbError(err);
+          });
+          this.activeListeners.push({ ref: accountsRef, event: 'value', fn: accountsHandler });
+
+          // 3. Snapshots listener (Realtime updates from phone or PC)
+          const snapshotsRef = userRoot.child('snapshots');
+          const snapshotsHandler = snap => {
+            const data = snap.val();
+            if (data && Object.keys(data).length > 0) {
+              const snaps = Object.keys(data).map(k => ({ id: k, ...data[k] }));
+              VaultStore.state.snapshots = snaps;
+              VaultStore.sortSnapshots();
+            } else {
+              VaultStore.state.snapshots = [];
+            }
+            VaultStore.saveUserScopedData();
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.renderAll();
+          };
+          snapshotsRef.on('value', snapshotsHandler, err => {
+            console.error("RTDB snapshots read notice:", err);
+            this.handleDbError(err);
+          });
+          this.activeListeners.push({ ref: snapshotsRef, event: 'value', fn: snapshotsHandler });
+
+        } catch (e) {
+          console.error("Firebase RTDB sync bind error:", e);
+          this.handleDbError(e);
+        }
+      },
+
+      updateSyncCounters() {
+        const accCountEl = document.getElementById('syncCloudAccountsCount');
+        const snapCountEl = document.getElementById('syncCloudSnapshotsCount');
+        const timeEl = document.getElementById('syncLastTimestamp');
+
+        if (accCountEl) accCountEl.textContent = VaultStore.state.accounts.length;
+        if (snapCountEl) snapCountEl.textContent = VaultStore.state.snapshots.length;
+        if (timeEl) {
+          const now = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          timeEl.textContent = 'Синхронізовано: ' + now;
+        }
+      },
+
+      // Real Google Sign In with fallback to redirect
+      async signInWithGoogle() {
+        if (!this.auth) {
+          return this.startDemoMode('Google Investor', 'investor@vaultiq.io');
+        }
+
+        const btnText = document.getElementById('googleSignInBtnText');
+        const originalText = btnText ? btnText.textContent : '';
+        if (btnText) btnText.textContent = 'Підключення до Google...';
+
+        try {
+          const provider = new firebase.auth.GoogleAuthProvider();
+          provider.setCustomParameters({ prompt: 'select_account' });
+          await this.auth.signInWithPopup(provider);
+        } catch (err) {
+          console.warn("Google popup notice:", err);
+          
+          if (err.code === 'auth/unauthorized-domain') {
+            const alertBox = document.getElementById('domainAlertBox');
+            if (alertBox) alertBox.classList.remove('hidden');
+            this.showAuthError("Помилка домену: Додайте ваш домен у Firebase Console → Authentication → Settings → Authorized domains.");
+            return;
+          }
+
+          if (err.code === 'auth/popup-blocked') {
+            try {
+              const provider = new firebase.auth.GoogleAuthProvider();
+              await this.auth.signInWithRedirect(provider);
+              return;
+            } catch (redirErr) {
+              console.warn("Redirect auth failed:", redirErr);
+            }
+          }
+
+          if (err.code === 'auth/popup-closed-by-user') {
+            this.showAuthError("Вхід скасовано (вікно закрито).");
+          } else {
+            this.showAuthError(this.mapAuthError(err));
+          }
+        } finally {
+          if (btnText) btnText.textContent = originalText;
+        }
+      },
+
+      // Email Sign In
+      async signInWithEmail(email, password) {
+        if (!this.auth) {
+          return this.startDemoMode(email.split('@')[0], email);
+        }
+
+        try {
+          this.clearAuthMessages();
+          await this.auth.signInWithEmailAndPassword(email, password);
+          VaultUI.showToast("Вхід виконано успішно!");
+        } catch (err) {
+          this.showAuthError(this.mapAuthError(err));
+        }
+      },
+
+      // Email Sign Up
+      async signUpWithEmail(email, password, displayName = '') {
+        if (!this.auth) {
+          return this.startDemoMode(displayName || email.split('@')[0], email);
+        }
+
+        try {
+          this.clearAuthMessages();
+          const userCredential = await this.auth.createUserWithEmailAndPassword(email, password);
+          if (displayName && userCredential.user) {
+            await userCredential.user.updateProfile({ displayName: displayName });
+          }
+          VaultUI.showToast("Акаунт створено! Ваша особиста коморка активована.");
+        } catch (err) {
+          this.showAuthError(this.mapAuthError(err));
+        }
+      },
+
+      // Password Reset
+      async sendPasswordReset(email) {
+        if (!email) {
+          this.showAuthError("Будь ласка, введіть вашу email адресу для скидання пароля.");
+          return;
+        }
+        if (!this.auth) {
+          VaultUI.showToast("В демо-режимі скидання пароля недоступне.", "info");
+          return;
+        }
+
+        try {
+          await this.auth.sendPasswordResetEmail(email);
+          this.showAuthSuccess('Посилання для відновлення паролю надіслано на ' + email + '. Перевірте пошту.');
+          VaultUI.showToast("Лист надіслано!", "success");
+        } catch (err) {
+          this.showAuthError(this.mapAuthError(err));
+        }
+      },
+
+      mapAuthError(err) {
+        const code = err.code || '';
+        switch (code) {
+          case 'auth/invalid-email':
+            return 'Невірний формат email адреси.';
+          case 'auth/user-not-found':
+          case 'auth/invalid-credential':
+            return 'Невірний email або пароль.';
+          case 'auth/wrong-password':
+            return 'Невірний пароль.';
+          case 'auth/email-already-in-use':
+            return 'Акаунт з такою email адресою вже зареєстрований. Спробуйте увійти.';
+          case 'auth/weak-password':
+            return 'Пароль занадто простий. Він має містити щонайменше 6 символів.';
+          case 'auth/network-request-failed':
+            return 'Помилка мережі. Перевірте з’єднання з інтернетом.';
+          case 'auth/too-many-requests':
+            return 'Забагато спроб входу. Зачекайте трохи і спробуйте знову.';
+          default:
+            return err.message || 'Виникла помилка авторизації.';
+        }
+      },
+
+      showAuthError(msg) {
+        const el = document.getElementById('authErrorMessage');
+        const suc = document.getElementById('authSuccessMessage');
+        if (suc) suc.classList.add('hidden');
+        if (el) {
+          el.textContent = msg;
+          el.classList.remove('hidden');
+        }
+      },
+
+      showAuthSuccess(msg) {
+        const el = document.getElementById('authSuccessMessage');
+        const err = document.getElementById('authErrorMessage');
+        if (err) err.classList.add('hidden');
+        if (el) {
+          el.textContent = msg;
+          el.classList.remove('hidden');
+        }
+      },
+
+      clearAuthMessages() {
+        const err = document.getElementById('authErrorMessage');
+        const suc = document.getElementById('authSuccessMessage');
+        if (err) err.classList.add('hidden');
+        if (suc) suc.classList.add('hidden');
+      },
+
+      startDemoMode(name = 'Demo Executive', email = 'demo@vaultiq.io') {
+        this.isDemoMode = true;
+        this.currentUser = {
+          uid: 'demo_user_' + (email.replace(/[^a-zA-Z0-9]/g, '_')),
+          displayName: name,
+          email: email,
+          isDemo: true
+        };
+        localStorage.setItem('vaultiq_active_session', JSON.stringify(this.currentUser));
+        VaultStore.loadUserScopedData(this.currentUser.uid);
+        this.onUserAuthenticated(this.currentUser, false);
+        VaultUI.showToast("Активовано демо-режим (тільки цей пристрій)", "info");
+      },
+
+      async signOut() {
+        this.detachListeners();
+        localStorage.removeItem('vaultiq_active_session');
+        if (this.auth && !this.isDemoMode) {
+          try { await this.auth.signOut(); } catch (e) {}
+        }
+        this.currentUser = null;
+        this.isDemoMode = false;
+        VaultStore.resetState();
+        this.showAuthScreen();
+        VaultUI.showToast("Ви вийшли з акаунту.");
+      },
+
+      // SAVE SNAPSHOT TO CLOUD
+      async saveSnapshotToCloud(snapshotData) {
+        // If snapshot has no ID, check if there's already a snapshot for this date to avoid duplicate keys
+        if (!snapshotData.id) {
+          const existing = VaultStore.state.snapshots.find(s => s.date === snapshotData.date);
+          if (existing && existing.id) {
+            snapshotData.id = existing.id;
+          } else {
+            snapshotData.id = 'snap_' + new Date(snapshotData.date).getTime() + '_' + Math.random().toString(36).substring(2, 7);
+          }
+        }
+        if (!snapshotData.timestamp) {
+          snapshotData.timestamp = new Date(snapshotData.date).getTime();
+        }
+
+        // Optimistic local update
+        VaultStore.addSnapshot(snapshotData);
+        VaultUI.renderAll();
+
+        // Direct Cloud Realtime Database persistence in user's isolated compartment
+        if (this.rtdb && this.currentUser && !this.isDemoMode) {
+          try {
+            const snapRef = this.rtdb.ref('users/' + this.currentUser.uid + '/snapshots/' + snapshotData.id);
+            await snapRef.set({
+              ...snapshotData,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.showToast("Зліпок збережено в хмару!");
+          } catch (e) {
+            console.warn("Cloud snapshot save error:", e);
+            this.handleDbError(e);
+            VaultUI.showToast("Збережено локально. Помилка хмари: " + e.message, "error");
+          }
+        } else {
+          VaultUI.showToast("Зліпок збережено локально.");
+        }
+      },
+
+      // DELETE SNAPSHOT FROM CLOUD
+      async deleteSnapshotFromCloud(id) {
+        // Optimistic local update
+        VaultStore.state.snapshots = VaultStore.state.snapshots.filter(s => s.id !== id);
+        VaultStore.saveUserScopedData();
+        VaultUI.renderAll();
+
+        // Direct Cloud Realtime Database removal
+        if (this.rtdb && this.currentUser && !this.isDemoMode) {
+          try {
+            await this.rtdb.ref('users/' + this.currentUser.uid + '/snapshots/' + id).remove();
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.showToast("Зліпок видалено з хмари.");
+          } catch (e) {
+            console.warn("Cloud snapshot remove error:", e);
+            this.handleDbError(e);
+          }
+        }
+      },
+
+      // CLEAR ALL SNAPSHOTS FROM CLOUD
+      async clearAllSnapshotsFromCloud() {
+        VaultStore.state.snapshots = [];
+        VaultStore.saveUserScopedData();
+        VaultUI.renderAll();
+
+        if (this.rtdb && this.currentUser && !this.isDemoMode) {
+          try {
+            await this.rtdb.ref('users/' + this.currentUser.uid + '/snapshots').remove();
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.showToast("Всі зліпки видалено з хмари.");
+          } catch (e) {
+            console.warn("Clear snapshots error:", e);
+            this.handleDbError(e);
+          }
+        }
+      },
+
+      // SAVE ACCOUNT TO CLOUD
+      async saveAccountToCloud(account) {
+        if (!account.id) account.id = 'acc_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
+        
+        // Optimistic local update
+        VaultStore.addAccount(account);
+        VaultUI.renderAll();
+
+        // Direct Cloud Realtime Database persistence
+        if (this.rtdb && this.currentUser && !this.isDemoMode) {
+          try {
+            const accRef = this.rtdb.ref('users/' + this.currentUser.uid + '/accounts/' + account.id);
+            await accRef.set({
+              ...account,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.showToast("Рахунок збережено в хмару!");
+          } catch (e) {
+            console.warn("Cloud account save error:", e);
+            this.handleDbError(e);
+          }
+        } else {
+          VaultUI.showToast("Рахунок збережено локально.");
+        }
+      },
+
+      // DELETE ACCOUNT FROM CLOUD
+      async deleteAccountFromCloud(id) {
+        // Optimistic local update
+        VaultStore.state.accounts = VaultStore.state.accounts.filter(a => a.id !== id);
+        VaultStore.saveUserScopedData();
+        VaultUI.renderAll();
+
+        // Direct Cloud Realtime Database removal
+        if (this.rtdb && this.currentUser && !this.isDemoMode) {
+          try {
+            await this.rtdb.ref('users/' + this.currentUser.uid + '/accounts/' + id).remove();
+            this.hidePermissionAlert();
+            this.updateSyncCounters();
+            VaultUI.showToast("Рахунок видалено з хмари.");
+          } catch (e) {
+            console.warn("Cloud account remove error:", e);
+            this.handleDbError(e);
+          }
+        }
+      },
+
+      // SAVE SETTINGS TO CLOUD (Currency, Preferences)
+      async saveSettingsToCloud(settings) {
+        if (this.rtdb && this.currentUser && !this.isDemoMode) {
+          try {
+            await this.rtdb.ref('users/' + this.currentUser.uid + '/settings').update({
+              ...settings,
+              updatedAt: firebase.database.ServerValue.TIMESTAMP
+            });
+          } catch (e) {
+            console.warn("Settings cloud sync error:", e);
+          }
+        }
+      },
+
+      // SEED STARTER ACCOUNTS FOR NEW USER
+      async seedStarterAccounts() {
+        const starterAccounts = [
+          {
+            id: 'acc_mono_' + Date.now(),
+            name: 'Монобанк Гривня',
+            category: 'DebitCard',
+            nativeCurrency: 'UAH',
+            color: '#3b82f6'
+          },
+          {
+            id: 'acc_cash_' + Date.now(),
+            name: 'Готівка Долари',
+            category: 'Checking',
+            nativeCurrency: 'USD',
+            color: '#10b981'
+          },
+          {
+            id: 'acc_invest_' + Date.now(),
+            name: 'IBKR Акції / ETF',
+            category: 'Investment',
+            nativeCurrency: 'USD',
+            color: '#8b5cf6'
+          }
+        ];
+
+        for (const acc of starterAccounts) {
+          await this.saveAccountToCloud(acc);
+        }
+
+        const today = new Date().toISOString().split('T')[0];
+        const balances = {};
+        balances[starterAccounts[0].id] = 25000;
+        balances[starterAccounts[1].id] = 1500;
+        balances[starterAccounts[2].id] = 4200;
+
+        await this.saveSnapshotToCloud({
+          date: today,
+          timestamp: new Date(today).getTime(),
+          note: 'Початковий баланс рахунків',
+          balances: balances
+        });
+
+        VaultUI.showToast("Базові рахунки успішно створено!");
+      }
+    };
+
+    /**
+     * Vault State, Chronological Data & Conversion Engine
+     * Strict isolation per user UID
+     */
+    const VaultStore = {
+      activeUid: null,
+
+      defaultSnapshotsTemplate: [
+        {
+          id: 'snap_demo_1',
+          date: '2026-07-01',
+          timestamp: new Date('2026-07-01').getTime(),
+          note: 'Старт накопичень',
+          balances: {}
+        },
+        {
+          id: 'snap_demo_2',
+          date: '2026-08-01',
+          timestamp: new Date('2026-08-01').getTime(),
+          note: 'Зарплата та інвестиції',
+          balances: {}
+        },
+        {
+          id: 'snap_demo_3',
+          date: '2026-09-01',
+          timestamp: new Date('2026-09-01').getTime(),
+          note: 'Ребаланс портфелю',
+          balances: {}
+        },
+        {
+          id: 'snap_demo_4',
+          date: '2026-10-01',
+          timestamp: new Date('2026-10-01').getTime(),
+          note: 'Осінній зліпок капіталу',
+          balances: {}
+        }
+      ],
+
+      state: {
+        currentCurrency: 'USD',
+        timeframeFilter: 'ALL',
+        exchangeRates: {
+          USD: 1.0,
+          EUR: 0.895,
+          GBP: 0.746,
+          UAH: 45.35,
+          PLN: 3.94,
+          CAD: 1.397,
+          JPY: 157.2
+        },
+        currencySymbols: {
+          USD: '$',
+          EUR: '€',
+          GBP: '£',
+          UAH: '₴',
+          PLN: 'zł',
+          JPY: '¥',
+          CAD: 'CA$'
+        },
+        nbuRawRates: {},
+        nbuLastSyncDate: null,
+        nbuSyncStatus: 'loading',
+        accounts: [],
+        snapshots: [],
+        chatMessages: [
+          {
+            sender: 'advisor',
+            text: 'Вітаю! Я Aura, ваш персональний фінансовий аналітик VaultIQ. Я підключена до вашої захищеної хмарної коморки. Усі зліпки синхронізуються між пристроями в реальному часі. Натискайте центральну кнопку **"+"** для швидкої фіксації залишків.',
+            timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+          }
+        ]
+      },
+
+      init() {
+        // Will be populated once user is authenticated
+      },
+
+      resetState() {
+        this.activeUid = null;
+        this.state.accounts = [];
+        this.state.snapshots = [];
+        this.state.currentCurrency = 'USD';
+        VaultUI.renderAll();
+      },
+
+      // Scoped local cache per user UID (No cross-contamination between accounts)
+      loadUserScopedData(uid) {
+        this.activeUid = uid;
+        if (!uid) {
+          this.state.accounts = [];
+          this.state.snapshots = [];
+          return;
+        }
+
+        const storageKey = 'vaultiq_user_data_' + uid;
+        const settingsKey = 'vaultiq_user_settings_' + uid;
+
+        const stored = localStorage.getItem(storageKey);
+        if (stored) {
+          try {
+            const data = JSON.parse(stored);
+            if (Array.isArray(data.accounts)) {
+              this.state.accounts = data.accounts;
+            }
+            if (Array.isArray(data.snapshots)) {
+              this.state.snapshots = data.snapshots;
+            }
+            this.sortSnapshots();
+          } catch (e) {
+            console.warn("Storage parse error:", e);
+          }
+        } else {
+          this.state.accounts = [];
+          this.state.snapshots = [];
+        }
+
+        const storedSettings = localStorage.getItem(settingsKey);
+        if (storedSettings) {
+          try {
+            const s = JSON.parse(storedSettings);
+            if (s.currentCurrency) {
+              this.state.currentCurrency = s.currentCurrency;
+              const desktopSel = document.getElementById('desktopCurrencySelector');
+              const mobileSel = document.getElementById('mobileCurrencySelector');
+              if (desktopSel) desktopSel.value = s.currentCurrency;
+              if (mobileSel) mobileSel.value = s.currentCurrency;
+            }
+          } catch (e) {}
+        }
+      },
+
+      saveUserScopedData() {
+        if (!this.activeUid) return;
+        const storageKey = 'vaultiq_user_data_' + this.activeUid;
+        const settingsKey = 'vaultiq_user_settings_' + this.activeUid;
+
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({
+            accounts: this.state.accounts,
+            snapshots: this.state.snapshots,
+            savedAt: Date.now()
+          }));
+          localStorage.setItem(settingsKey, JSON.stringify({
+            currentCurrency: this.state.currentCurrency
+          }));
+        } catch (e) {
+          console.warn("Local storage save notice:", e);
+        }
+      },
+
+      addAccount(account) {
+        if (!account.id) account.id = 'acc_' + Date.now();
+        const existingIdx = this.state.accounts.findIndex(a => a.id === account.id);
+        if (existingIdx >= 0) {
+          this.state.accounts[existingIdx] = account;
+        } else {
+          this.state.accounts.push(account);
+        }
+        this.saveUserScopedData();
+      },
+
+      addSnapshot(snapshot) {
+        if (!snapshot.id) {
+          snapshot.id = 'snap_' + (snapshot.timestamp || Date.now());
+        }
+        snapshot.timestamp = new Date(snapshot.date).getTime();
+        
+        const existingIdx = this.state.snapshots.findIndex(s => s.date === snapshot.date);
+        if (existingIdx >= 0) {
+          this.state.snapshots[existingIdx] = snapshot;
+        } else {
+          this.state.snapshots.push(snapshot);
+        }
+
+        this.sortSnapshots();
+        this.saveUserScopedData();
+      },
+
+      sortSnapshots() {
+        this.state.snapshots.sort((a, b) => new Date(a.date) - new Date(b.date));
+      },
+
+      getLatestSnapshot() {
+        if (this.state.snapshots.length === 0) return null;
+        return this.state.snapshots[this.state.snapshots.length - 1];
+      },
+
+      getPreviousSnapshot() {
+        if (this.state.snapshots.length < 2) return null;
+        return this.state.snapshots[this.state.snapshots.length - 2];
+      },
+
+      getAccountLatestBalance(accountId) {
+        const latest = this.getLatestSnapshot();
+        if (!latest || !latest.balances || latest.balances[accountId] === undefined) {
+          return 0;
+        }
+        return latest.balances[accountId];
+      },
+
+      toUSD(amount, fromCurrency) {
+        const rate = this.state.exchangeRates[fromCurrency] || 1.0;
+        return amount / rate;
+      },
+
+      fromUSD(amountInUSD, toCurrency) {
+        const rate = this.state.exchangeRates[toCurrency] || 1.0;
+        return amountInUSD * rate;
+      },
+
+      convert(amount, fromCurrency, toCurrency) {
+        const inUSD = this.toUSD(amount, fromCurrency);
+        return this.fromUSD(inUSD, toCurrency);
+      },
+
+      formatCurrency(amount, currencyCode = null) {
+        const curr = currencyCode || this.state.currentCurrency;
+        const symbol = this.state.currencySymbols[curr] || '$';
+        const formatted = Math.abs(amount).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2
+        });
+        return `${amount < 0 ? '-' : ''}${symbol}${formatted}`;
+      },
+
+      calculateSnapshotNetWorthUSD(snapshot) {
+        if (!snapshot || !snapshot.balances) return 0;
+        let sumUSD = 0;
+        this.state.accounts.forEach(acc => {
+          const bal = snapshot.balances[acc.id] || 0;
+          sumUSD += this.toUSD(bal, acc.nativeCurrency);
+        });
+        return sumUSD;
+      },
+
+      getCurrentNetWorthInSelectedCurrency() {
+        const latest = this.getLatestSnapshot();
+        if (!latest) return 0;
+        const totalUSD = this.calculateSnapshotNetWorthUSD(latest);
+        return this.fromUSD(totalUSD, this.state.currentCurrency);
+      },
+
+      getLiquidCashInSelectedCurrency() {
+        const latest = this.getLatestSnapshot();
+        if (!latest) return 0;
+        let liquidUSD = 0;
+        this.state.accounts.forEach(acc => {
+          if (acc.category === 'Checking' || acc.category === 'Savings' || acc.category === 'DebitCard') {
+            const bal = latest.balances[acc.id] || 0;
+            liquidUSD += this.toUSD(bal, acc.nativeCurrency);
+          }
+        });
+        return this.fromUSD(liquidUSD, this.state.currentCurrency);
+      },
+
+      getInvestmentsInSelectedCurrency() {
+        const latest = this.getLatestSnapshot();
+        if (!latest) return 0;
+        let invUSD = 0;
+        this.state.accounts.forEach(acc => {
+          if (acc.category === 'Investment' || acc.category === 'Crypto' || acc.category === 'RealEstate') {
+            const bal = latest.balances[acc.id] || 0;
+            invUSD += this.toUSD(bal, acc.nativeCurrency);
+          }
+        });
+        return this.fromUSD(invUSD, this.state.currentCurrency);
+      },
+
+      getFilteredSnapshots() {
+        if (this.state.timeframeFilter === 'ALL') {
+          return this.state.snapshots;
+        }
+        const days = parseInt(this.state.timeframeFilter) || 365;
+        const cutoff = Date.now() - days * 86400000;
+        const filtered = this.state.snapshots.filter(s => new Date(s.date).getTime() >= cutoff);
+        return filtered.length > 0 ? filtered : this.state.snapshots;
+      },
+
+      addChatMessage(sender, text) {
+        this.state.chatMessages.push({
+          sender,
+          text,
+          timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        });
+      },
+
+      clearChat() {
+        this.state.chatMessages = [this.state.chatMessages[0]];
+      }
+    };
+
+    /**
+     * Official National Bank of Ukraine (NBU) Open Data API Service
+     * Live Endpoint: https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json
+     */
+    const VaultNBU = {
+      endpoint: 'https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?json',
+      cacheKey: 'vaultiq_nbu_rates_cache_v2',
+      syncIntervalMs: 30 * 60 * 1000,
+      timerId: null,
+
+      async init() {
+        this.loadCachedRates();
+        await this.fetchRealRates();
+
+        if (!this.timerId) {
+          this.timerId = setInterval(() => {
+            this.fetchRealRates();
+          }, this.syncIntervalMs);
+        }
+      },
+
+      loadCachedRates() {
+        try {
+          const cached = localStorage.getItem(this.cacheKey);
+          if (cached) {
+            const parsed = JSON.parse(cached);
+            if (parsed.exchangeRates && parsed.date) {
+              VaultStore.state.exchangeRates = { ...VaultStore.state.exchangeRates, ...parsed.exchangeRates };
+              VaultStore.state.nbuRawRates = parsed.nbuRawRates || {};
+              VaultStore.state.nbuLastSyncDate = parsed.date;
+              VaultStore.state.nbuSyncStatus = 'cached';
+            }
+          }
+        } catch (e) {
+          console.warn("NBU cache retrieval note:", e);
+        }
+      },
+
+      async fetchRealRates() {
+        VaultStore.state.nbuSyncStatus = 'syncing';
+        VaultUI.renderFxMatrix();
+
+        try {
+          const res = await fetch(this.endpoint, { cache: 'no-cache' });
+          if (!res.ok) throw new Error('NBU HTTP status: ' + res.status);
+          const data = await res.json();
+
+          if (Array.isArray(data) && data.length > 0) {
+            const rawMap = {};
+            data.forEach(item => {
+              if (item.cc && typeof item.rate === 'number') {
+                rawMap[item.cc] = item.rate;
+              }
+            });
+
+            const uahPerUSD = rawMap['USD'];
+            if (!uahPerUSD || uahPerUSD <= 0) {
+              throw new Error("USD rate missing in NBU response");
+            }
+
+            const normalizedRates = {
+              USD: 1.0,
+              UAH: uahPerUSD,
+              EUR: rawMap['EUR'] ? (uahPerUSD / rawMap['EUR']) : VaultStore.state.exchangeRates.EUR,
+              GBP: rawMap['GBP'] ? (uahPerUSD / rawMap['GBP']) : VaultStore.state.exchangeRates.GBP,
+              PLN: rawMap['PLN'] ? (uahPerUSD / rawMap['PLN']) : (VaultStore.state.exchangeRates.PLN || 3.94),
+              CAD: rawMap['CAD'] ? (uahPerUSD / rawMap['CAD']) : VaultStore.state.exchangeRates.CAD,
+              JPY: rawMap['JPY'] ? (uahPerUSD / rawMap['JPY']) : VaultStore.state.exchangeRates.JPY
+            };
+
+            const exchangeDate = data[0].exchangedate || new Date().toLocaleDateString('uk-UA');
+
+            VaultStore.state.exchangeRates = normalizedRates;
+            VaultStore.state.nbuRawRates = rawMap;
+            VaultStore.state.nbuLastSyncDate = exchangeDate;
+            VaultStore.state.nbuSyncStatus = 'synced';
+
+            try {
+              localStorage.setItem(this.cacheKey, JSON.stringify({
+                exchangeRates: normalizedRates,
+                nbuRawRates: rawMap,
+                date: exchangeDate,
+                updatedAt: Date.now()
+              }));
+            } catch (err) {}
+
+            VaultUI.renderAll();
+            return true;
+          }
+        } catch (err) {
+          console.warn("Live NBU fetch notice, using cached rates:", err);
+          VaultStore.state.nbuSyncStatus = VaultStore.state.nbuLastSyncDate ? 'cached' : 'fallback';
+          VaultUI.renderFxMatrix();
+          return false;
+        }
+      }
+    };
+
+    /**
+     * UI & Chart Visualization Engine
+     */
+    const VaultUI = {
+      charts: {
+        netWorth: null,
+        multiAccount: null,
+        doughnut: null
+      },
+      chartViewMode: 'line',
+
+      showToast(message, type = 'success') {
+        const container = document.getElementById('toastContainer');
+        if (!container) return;
+
+        const toast = document.createElement('div');
+        toast.className = 'glass-card toast-animate p-3.5 rounded-2xl border shadow-xl flex items-center space-x-3 pointer-events-auto text-xs font-medium';
+        
+        if (type === 'success') {
+          toast.classList.add('border-emerald-500/30', 'text-emerald-300');
+          toast.innerHTML = '<span class="text-base">✅</span><span>' + message + '</span>';
+        } else if (type === 'error') {
+          toast.classList.add('border-red-500/30', 'text-red-300');
+          toast.innerHTML = '<span class="text-base">⚠️</span><span>' + message + '</span>';
+        } else {
+          toast.classList.add('border-cyan-500/30', 'text-cyan-300');
+          toast.innerHTML = '<span class="text-base">ℹ️</span><span>' + message + '</span>';
+        }
+
+        container.appendChild(toast);
+        setTimeout(() => {
+          toast.style.transition = 'all 0.3s ease-out';
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(-10px)';
+          setTimeout(() => toast.remove(), 320);
+        }, 3400);
+      },
+
+      getCategoryLabel(cat) {
+        const labels = {
+          DebitCard: '💳 Дебетова картка',
+          Checking: '💵 Готівка / Рахунок',
+          Savings: '🏦 Депозит / Сейф',
+          Investment: '📈 Акції / Фонди (IBKR)',
+          Crypto: '🪙 Крипто-гаманець',
+          RealEstate: '🏢 Нерухомість'
+        };
+        return labels[cat] || cat;
+      },
+
+      getAccountChartColor(acc, index) {
+        const distinctPalette = [
+          '#38bdf8', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6',
+          '#06b6d4', '#f97316', '#a855f7', '#14b8a6', '#e11d48',
+          '#84cc16', '#6366f1', '#eab308', '#d946ef', '#22c55e'
+        ];
+        if (index < distinctPalette.length) {
+          return distinctPalette[index];
+        }
+        const hue = Math.round((index * 137.508) % 360);
+        return 'hsl(' + hue + ', 85%, 62%)';
+      },
+
+      init() {
+        this.bindEvents();
+        this.renderAll();
+      },
+
+      bindEvents() {
+        // Safe helper for adding event listeners
+        const on = (id, event, fn) => {
+          const el = document.getElementById(id);
+          if (el) el.addEventListener(event, fn);
+        };
+
+        // Currency change handler
+        const handleCurrencyChange = (newVal) => {
+          VaultStore.state.currentCurrency = newVal;
+          const dSel = document.getElementById('desktopCurrencySelector');
+          const mSel = document.getElementById('mobileCurrencySelector');
+          if (dSel) dSel.value = newVal;
+          if (mSel) mSel.value = newVal;
+          VaultStore.saveUserScopedData();
+          VaultFirebase.saveSettingsToCloud({ currentCurrency: newVal });
+          this.renderAll();
+          this.showToast('Валюту змінено на ' + newVal, 'info');
+        };
+
+        on('desktopCurrencySelector', 'change', e => handleCurrencyChange(e.target.value));
+        on('mobileCurrencySelector', 'change', e => handleCurrencyChange(e.target.value));
+
+        // Tab Navigation
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const targetId = btn.getAttribute('data-target');
+            if (targetId) this.switchTab(targetId, btn);
+          });
+        });
+
+        // Auth Tabs Switcher (Sign In vs Sign Up)
+        const tabSignIn = document.getElementById('authTabSignIn');
+        const tabSignUp = document.getElementById('authTabSignUp');
+        const nameField = document.getElementById('authDisplayNameField');
+        const submitBtn = document.getElementById('authSubmitBtn');
+
+        if (tabSignIn && tabSignUp) {
+          tabSignIn.addEventListener('click', () => {
+            VaultFirebase.authMode = 'signin';
+            tabSignIn.className = 'py-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-all text-center cursor-pointer';
+            tabSignUp.className = 'py-2 rounded-lg text-gray-400 hover:text-white transition-all text-center cursor-pointer';
+            if (nameField) nameField.classList.add('hidden');
+            if (submitBtn) submitBtn.textContent = 'Увійти в кабінет';
+            VaultFirebase.clearAuthMessages();
+          });
+
+          tabSignUp.addEventListener('click', () => {
+            VaultFirebase.authMode = 'signup';
+            tabSignUp.className = 'py-2 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition-all text-center cursor-pointer';
+            tabSignIn.className = 'py-2 rounded-lg text-gray-400 hover:text-white transition-all text-center cursor-pointer';
+            if (nameField) nameField.classList.remove('hidden');
+            if (submitBtn) submitBtn.textContent = 'Створити акаунт і коморку';
+            VaultFirebase.clearAuthMessages();
+          });
+        }
+
+        // Email Form Submit (Sign In or Sign Up)
+        const emailAuthForm = document.getElementById('emailAuthForm');
+        if (emailAuthForm) {
+          emailAuthForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const emailInput = document.getElementById('authEmailInput');
+            const passInput = document.getElementById('authPasswordInput');
+            const nameInput = document.getElementById('authDisplayNameInput');
+
+            const email = (emailInput ? emailInput.value : '').trim();
+            const password = (passInput ? passInput.value : '').trim();
+            const displayName = (nameInput ? nameInput.value : '').trim();
+
+            if (!email || !password) return;
+
+            if (VaultFirebase.authMode === 'signup') {
+              VaultFirebase.signUpWithEmail(email, password, displayName);
+            } else {
+              VaultFirebase.signInWithEmail(email, password);
+            }
+          });
+        }
+
+        // Google Sign In
+        on('googleSignInBtn', 'click', () => {
+          VaultFirebase.signInWithGoogle();
+        });
+
+        // Demo Login Button
+        on('quickDemoLoginBtn', 'click', () => {
+          VaultFirebase.startDemoMode('Demo Executive', 'investor@vaultiq.io');
+        });
+
+        // Forgot Password Button
+        on('forgotPasswordBtn', 'click', () => {
+          const emailInput = document.getElementById('authEmailInput');
+          const email = (emailInput ? emailInput.value : '').trim();
+          VaultFirebase.sendPasswordReset(email);
+        });
+
+        // Sign Out Buttons
+        on('desktopSignOutBtn', 'click', () => VaultFirebase.signOut());
+        on('mobileSignOutBtn', 'click', () => VaultFirebase.signOut());
+
+        // Copy Compartment ID
+        on('copyCompartmentIdBtn', 'click', () => {
+          if (VaultFirebase.currentUser) {
+            navigator.clipboard.writeText(VaultFirebase.currentUser.uid);
+            this.showToast("ID коморки скопійовано в буфер обміну!");
+          }
+        });
+
+        // Copy Firebase Rules
+        on('copyFirebaseRulesBtn', 'click', () => {
+          const rules = '{\n  "rules": {\n    "users": {\n      "$uid": {\n        ".read": "auth != null && auth.uid === $uid",\n        ".write": "auth != null && auth.uid === $uid"\n      }\n    }\n  }\n}';
+          navigator.clipboard.writeText(rules);
+          this.showToast("Правила безпеки для Firebase Console скопійовано!");
+        });
+
+        // Force Sync and Pull Buttons
+        on('forceSyncToCloudBtn', 'click', async () => {
+          if (!VaultFirebase.currentUser || VaultFirebase.isDemoMode) {
+            this.showToast("Увійдіть у свій акаунт, щоб синхронізувати з хмарою.", "info");
+            VaultFirebase.showAuthScreen();
+            return;
+          }
+          const uid = VaultFirebase.currentUser.uid;
+          const accounts = VaultStore.state.accounts;
+          const snapshots = VaultStore.state.snapshots;
+
+          try {
+            for (const acc of accounts) {
+              await VaultFirebase.rtdb.ref('users/' + uid + '/accounts/' + acc.id).set(acc);
+            }
+            for (const s of snapshots) {
+              const sId = s.id || ('snap_' + (s.timestamp || Date.now()));
+              await VaultFirebase.rtdb.ref('users/' + uid + '/snapshots/' + sId).set(s);
+            }
+            this.showToast('✅ Успішно! ' + accounts.length + ' рахунків та ' + snapshots.length + ' зліпків збережено в хмарі.');
+            VaultFirebase.updateSyncCounters();
+          } catch (err) {
+            this.showToast("Помилка запису в хмару: " + err.message, "error");
+          }
+        });
+
+        on('forcePullFromCloudBtn', 'click', async () => {
+          if (!VaultFirebase.currentUser || VaultFirebase.isDemoMode) {
+            this.showToast("Увійдіть у свій акаунт, щоб завантажити з хмари.", "info");
+            VaultFirebase.showAuthScreen();
+            return;
+          }
+          const uid = VaultFirebase.currentUser.uid;
+          try {
+            const accSnap = await VaultFirebase.rtdb.ref('users/' + uid + '/accounts').once('value');
+            const snapSnap = await VaultFirebase.rtdb.ref('users/' + uid + '/snapshots').once('value');
+            const accData = accSnap.val();
+            const snapData = snapSnap.val();
+
+            if (accData && Object.keys(accData).length > 0) {
+              VaultStore.state.accounts = Object.keys(accData).map(k => ({ id: k, ...accData[k] }));
+            }
+            if (snapData && Object.keys(snapData).length > 0) {
+              VaultStore.state.snapshots = Object.keys(snapData).map(k => ({ id: k, ...snapData[k] }));
+              VaultStore.sortSnapshots();
+            }
+            VaultStore.saveUserScopedData();
+            this.renderAll();
+            VaultFirebase.updateSyncCounters();
+            this.showToast('✅ Завантажено ' + VaultStore.state.accounts.length + ' рахунків та ' + VaultStore.state.snapshots.length + ' зліпків з вашої коморки!');
+          } catch (err) {
+            this.showToast("Помилка читання з хмари: " + err.message, "error");
+          }
+        });
+
+        // Starter Accounts Button
+        on('seedStarterAccountsBtn', 'click', async () => {
+          if (confirm('Створити базовий набір рахунків (Монобанк, Готівка, IBKR) у вашій коморці?')) {
+            await VaultFirebase.seedStarterAccounts();
+          }
+        });
+
+        // RAPID SNAPSHOT MODAL
+        const snapshotModal = document.getElementById('snapshotModal');
+        const openSnapshotModal = () => {
+          if (!snapshotModal) return;
+          snapshotModal.classList.remove('hidden');
+          const today = new Date().toISOString().split('T')[0];
+          const dateInput = document.getElementById('snapshotDateInput');
+          const noteInput = document.getElementById('snapshotNoteInput');
+          if (dateInput) dateInput.value = today;
+          if (noteInput) noteInput.value = '';
+
+          const container = document.getElementById('snapshotAccountInputsContainer');
+          if (!container) return;
+          container.innerHTML = '';
+
+          if (VaultStore.state.accounts.length === 0) {
+            container.innerHTML = `
+              <div class="p-4 rounded-xl bg-surface border border-white/5 text-center text-xs text-gray-400 space-y-2">
+                <p>У вас ще немає створених рахунків.</p>
+                <button type="button" id="modalSeedStarterBtn" class="px-3 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-[11px] font-bold cursor-pointer">
+                  Завантажити базові рахунки
+                </button>
+              </div>
+            `;
+            const seedBtn = document.getElementById('modalSeedStarterBtn');
+            if (seedBtn) {
+              seedBtn.addEventListener('click', async () => {
+                await VaultFirebase.seedStarterAccounts();
+                openSnapshotModal();
+              });
+            }
+            return;
+          }
+
+          VaultStore.state.accounts.forEach(acc => {
+            const latestBalance = VaultStore.getAccountLatestBalance(acc.id);
+            const currSymbol = VaultStore.state.currencySymbols[acc.nativeCurrency] || '$';
+
+            const row = document.createElement('div');
+            row.className = 'p-3 rounded-2xl bg-surface border border-white/5 flex items-center justify-between space-x-3';
+            row.innerHTML = `
+              <div class="truncate flex items-center space-x-2.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${acc.color || '#10b981'}"></span>
+                <div class="truncate">
+                  <p class="text-xs font-semibold text-gray-200 truncate">${acc.name}</p>
+                  <p class="text-[10px] text-gray-500 font-mono">${this.getCategoryLabel(acc.category)} • ${acc.nativeCurrency}</p>
+                </div>
+              </div>
+              <div class="relative w-36 shrink-0">
+                <span class="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 font-mono text-xs">${currSymbol}</span>
+                <input 
+                  type="number" 
+                  step="any" 
+                  name="acc_balance_${acc.id}" 
+                  data-acc-id="${acc.id}" 
+                  value="${latestBalance}" 
+                  required 
+                  class="w-full bg-oled text-gray-100 pl-7 pr-2.5 py-1.5 rounded-xl border border-white/10 font-mono text-xs focus:outline-none focus:border-emerald-500 transition-colors"
+                />
+              </div>
+            `;
+            container.appendChild(row);
+          });
+        };
+
+        const closeSnapshotModal = () => {
+          if (snapshotModal) snapshotModal.classList.add('hidden');
+        };
+
+        on('mobileFabSnapshotBtn', 'click', openSnapshotModal);
+        on('desktopSnapshotBtn', 'click', openSnapshotModal);
+        on('cardSnapshotTriggerBtn', 'click', openSnapshotModal);
+        on('closeSnapshotModalBtn', 'click', closeSnapshotModal);
+        on('cancelSnapshotBtn', 'click', closeSnapshotModal);
+
+        const snapshotForm = document.getElementById('snapshotForm');
+        if (snapshotForm) {
+          snapshotForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const dateInput = document.getElementById('snapshotDateInput');
+            const noteInput = document.getElementById('snapshotNoteInput');
+
+            const date = dateInput ? dateInput.value : '';
+            const note = noteInput ? noteInput.value.trim() : '';
+
+            const balances = {};
+            document.querySelectorAll('#snapshotAccountInputsContainer input').forEach(inp => {
+              const accId = inp.getAttribute('data-acc-id');
+              if (accId) balances[accId] = parseFloat(inp.value) || 0;
+            });
+
+            const snapshotPayload = {
+              date: date,
+              timestamp: new Date(date).getTime(),
+              note: note,
+              balances: balances
+            };
+
+            await VaultFirebase.saveSnapshotToCloud(snapshotPayload);
+            closeSnapshotModal();
+            this.renderAll();
+          });
+        }
+
+        // ACCOUNT CRUD MANAGER CONTROLS
+        const createAccountModal = document.getElementById('createAccountModal');
+        const openCreateAccountModal = () => {
+          if (createAccountModal) createAccountModal.classList.remove('hidden');
+        };
+        const closeCreateAccountModal = () => {
+          if (createAccountModal) createAccountModal.classList.add('hidden');
+        };
+
+        on('openNewAccountModalBtn', 'click', openCreateAccountModal);
+        on('closeCreateAccountModalBtn', 'click', closeCreateAccountModal);
+        on('cancelCreateAccountBtn', 'click', closeCreateAccountModal);
+
+        const createAccountForm = document.getElementById('createAccountForm');
+        if (createAccountForm) {
+          createAccountForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const nameInput = document.getElementById('newAccountName');
+            const catInput = document.getElementById('newAccountCategory');
+            const currInput = document.getElementById('newAccountCurrency');
+            const balInput = document.getElementById('newAccountInitialBalance');
+
+            const name = nameInput ? nameInput.value.trim() : '';
+            const category = catInput ? catInput.value : 'Checking';
+            const currency = currInput ? currInput.value : 'UAH';
+            const initialBalance = balInput ? (parseFloat(balInput.value) || 0) : 0;
+
+            const colors = {
+              DebitCard: '#3b82f6',
+              Checking: '#10b981',
+              Savings: '#06b6d4',
+              Investment: '#8b5cf6',
+              Crypto: '#f59e0b',
+              RealEstate: '#ec4899'
+            };
+
+            const accId = 'acc_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6);
+            const newAccount = {
+              id: accId,
+              name,
+              category,
+              nativeCurrency: currency,
+              color: colors[category] || '#10b981'
+            };
+
+            await VaultFirebase.saveAccountToCloud(newAccount);
+
+            const today = new Date().toISOString().split('T')[0];
+            const latestSnap = VaultStore.getLatestSnapshot();
+            const balances = latestSnap ? { ...latestSnap.balances } : {};
+            balances[accId] = initialBalance;
+
+            await VaultFirebase.saveSnapshotToCloud({
+              date: today,
+              timestamp: new Date(today).getTime(),
+              note: 'Відкриття рахунку: ' + name,
+              balances: balances
+            });
+
+            createAccountForm.reset();
+            closeCreateAccountModal();
+            this.renderAll();
+          });
+        }
+
+        // Timeframe selector buttons
+        document.querySelectorAll('.timeframe-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            document.querySelectorAll('.timeframe-btn').forEach(b => {
+              b.classList.remove('bg-emerald-500/20', 'text-emerald-400', 'font-semibold');
+              b.classList.add('text-gray-400');
+            });
+            btn.classList.add('bg-emerald-500/20', 'text-emerald-400', 'font-semibold');
+            btn.classList.remove('text-gray-400');
+            VaultStore.state.timeframeFilter = btn.getAttribute('data-days') || 'ALL';
+            this.renderNetWorthChart();
+            this.renderMultiAccountChart();
+          });
+        });
+
+        // Toggle Secondary Chart Type
+        on('toggleChartTypeBtn', 'click', () => {
+          this.chartViewMode = this.chartViewMode === 'line' ? 'bar' : 'line';
+          const btn = document.getElementById('toggleChartTypeBtn');
+          const span = btn ? btn.querySelector('span') : null;
+          if (span) span.textContent = 'Вигляд: ' + (this.chartViewMode === 'line' ? 'Лінії' : 'Стовпчики');
+          this.renderMultiAccountChart();
+        });
+
+        // Advisor Chat
+        const advisorForm = document.getElementById('advisorChatForm');
+        if (advisorForm) {
+          advisorForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const input = document.getElementById('advisorUserInput');
+            const query = input ? input.value.trim() : '';
+            if (!query) return;
+            VaultAdvisorEngine.handleUserMessage(query);
+            if (input) input.value = '';
+          });
+        }
+
+        document.querySelectorAll('.ai-chip').forEach(chip => {
+          chip.addEventListener('click', () => {
+            const query = chip.textContent.replace(/^[\p{Emoji}\s]+/gu, '').trim();
+            VaultAdvisorEngine.handleUserMessage(query);
+          });
+        });
+
+        on('clearChatBtn', 'click', () => {
+          VaultStore.clearChat();
+          this.renderChatMessages();
+        });
+
+        // Reseed & Clear Snapshots
+        on('reseedDataBtn', 'click', async () => {
+          if (confirm('Додати демонстраційні зліпки капіталу за попередні місяці?')) {
+            const template = JSON.parse(JSON.stringify(VaultStore.defaultSnapshotsTemplate));
+            for (const snap of template) {
+              const balances = {};
+              VaultStore.state.accounts.forEach(acc => {
+                const latest = VaultStore.getAccountLatestBalance(acc.id) || 1000;
+                balances[acc.id] = Math.round(latest * (0.8 + Math.random() * 0.35));
+              });
+              snap.balances = balances;
+              await VaultFirebase.saveSnapshotToCloud(snap);
+            }
+            this.showToast("Демонстраційні зліпки успішно записано!");
+          }
+        });
+
+        on('clearSnapshotsBtn', 'click', async () => {
+          if (confirm('Видалити всі записані зліпки балансу з хмари та пристрою?')) {
+            await VaultFirebase.clearAllSnapshotsFromCloud();
+          }
+        });
+
+        // BACKUP EXPORT & IMPORT
+        on('exportBackupBtn', 'click', () => {
+          const payload = {
+            version: 'VaultIQ_v3_CloudIsolated',
+            exportedAt: new Date().toISOString(),
+            uid: VaultFirebase.currentUser ? VaultFirebase.currentUser.uid : 'anonymous',
+            accounts: VaultStore.state.accounts,
+            snapshots: VaultStore.state.snapshots,
+            currentCurrency: VaultStore.state.currentCurrency
+          };
+          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = 'vaultiq_backup_' + new Date().toISOString().split('T')[0] + '.json';
+          a.click();
+          URL.revokeObjectURL(url);
+          this.showToast("Файл бекапу завантажено!");
+        });
+
+        const importInput = document.getElementById('importBackupInput');
+        if (importInput) {
+          importInput.addEventListener('change', (e) => {
+            const file = e.target.files ? e.target.files[0] : null;
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = async (event) => {
+              try {
+                const data = JSON.parse(event.target.result);
+                if (Array.isArray(data.accounts) && data.accounts.length > 0) {
+                  for (const acc of data.accounts) {
+                    await VaultFirebase.saveAccountToCloud(acc);
+                  }
+                  if (Array.isArray(data.snapshots)) {
+                    for (const s of data.snapshots) {
+                      await VaultFirebase.saveSnapshotToCloud(s);
+                    }
+                  }
+                  if (data.currentCurrency) {
+                    VaultStore.state.currentCurrency = data.currentCurrency;
+                    VaultFirebase.saveSettingsToCloud({ currentCurrency: data.currentCurrency });
+                  }
+                  this.renderAll();
+                  this.showToast('✅ Успішно відновлено ' + data.accounts.length + ' рахунків з файлу!');
+                } else {
+                  this.showToast("У файлі не знайдено рахунків або формат пошкоджено.", "error");
+                }
+              } catch (err) {
+                this.showToast("Помилка читання файлу: " + err.message, "error");
+              }
+            };
+            reader.readAsText(file);
+          });
+        }
+
+        // NBU Manual Refresh
+        on('refreshNbuBtn', 'click', async () => {
+          const icon = document.getElementById('refreshNbuIcon');
+          if (icon) icon.classList.add('animate-spin');
+          await VaultNBU.fetchRealRates();
+          setTimeout(() => {
+            if (icon) icon.classList.remove('animate-spin');
+            this.showToast("Офіційні курси НБУ оновлено наживо!");
+          }, 650);
+        });
+
+        // Window resize
+        window.addEventListener('resize', () => {
+          if (this.charts.netWorth) this.charts.netWorth.resize();
+          if (this.charts.multiAccount) this.charts.multiAccount.resize();
+          if (this.charts.doughnut) this.charts.doughnut.resize();
+        });
+      },
+
+      switchTab(tabId, clickedBtn) {
+        ['tabDashboard', 'tabAnalytics', 'tabAdvisor', 'tabSettings'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el) el.classList.add('hidden');
+        });
+        const target = document.getElementById(tabId);
+        if (target) target.classList.remove('hidden');
+
+        document.querySelectorAll('.nav-btn').forEach(btn => {
+          const isTarget = btn.getAttribute('data-target') === tabId;
+          if (isTarget) {
+            btn.classList.add('text-emerald-400');
+            btn.classList.remove('text-gray-400');
+            if (btn.classList.contains('lg:flex') || btn.closest('aside')) {
+              btn.classList.add('bg-emerald-500/10', 'border-emerald-500/20');
+            }
+          } else {
+            btn.classList.remove('text-emerald-400', 'bg-emerald-500/10', 'border-emerald-500/20');
+            btn.classList.add('text-gray-400');
+          }
+        });
+
+        if (tabId === 'tabAnalytics') {
+          setTimeout(() => this.renderDoughnutChart(), 60);
+        } else if (tabId === 'tabDashboard') {
+          setTimeout(() => {
+            this.renderNetWorthChart();
+            this.renderMultiAccountChart();
+          }, 60);
+        }
+      },
+
+      renderAll() {
+        this.renderMetrics();
+        this.renderNetWorthChart();
+        this.renderMultiAccountChart();
+        this.renderDoughnutChart();
+        this.renderSnapshotHistoryLog();
+        this.renderAccountsManagerList();
+        this.renderFxMatrix();
+        this.renderChatMessages();
+      },
+
+      renderMetrics() {
+        const netWorth = VaultStore.getCurrentNetWorthInSelectedCurrency();
+        const liquid = VaultStore.getLiquidCashInSelectedCurrency();
+        const investments = VaultStore.getInvestmentsInSelectedCurrency();
+        const latest = VaultStore.getLatestSnapshot();
+        const previous = VaultStore.getPreviousSnapshot();
+
+        let deltaVal = 0;
+        let deltaPct = 0;
+        if (latest && previous) {
+          const currentUSD = VaultStore.calculateSnapshotNetWorthUSD(latest);
+          const prevUSD = VaultStore.calculateSnapshotNetWorthUSD(previous);
+          deltaVal = VaultStore.fromUSD(currentUSD - prevUSD, VaultStore.state.currentCurrency);
+          deltaPct = prevUSD > 0 ? (((currentUSD - prevUSD) / prevUSD) * 100).toFixed(1) : 0;
+        }
+
+        const totalEl = document.getElementById('totalNetWorthDisplay');
+        const liquidEl = document.getElementById('liquidCashDisplay');
+        const invEl = document.getElementById('investmentsDisplay');
+        const deltaEl = document.getElementById('monthlySavingsDisplay');
+        const pctEl = document.getElementById('growthPercentageText');
+        const dateEl = document.getElementById('latestSnapshotDateText');
+        const countBadge = document.getElementById('snapshotCountBadge');
+        const logBadge = document.getElementById('snapshotTotalLoggedBadge');
+
+        if (totalEl) totalEl.textContent = VaultStore.formatCurrency(netWorth);
+        if (liquidEl) liquidEl.textContent = VaultStore.formatCurrency(liquid);
+        if (invEl) invEl.textContent = VaultStore.formatCurrency(investments);
+        if (deltaEl) deltaEl.textContent = (deltaVal >= 0 ? '+' : '') + VaultStore.formatCurrency(deltaVal);
+        if (pctEl) pctEl.textContent = (deltaPct >= 0 ? '+' : '') + deltaPct + '%';
+        if (dateEl) {
+          dateEl.textContent = latest 
+            ? ('Останній зліпок: ' + latest.date + (latest.note ? ' • (' + latest.note + ')' : ''))
+            : 'Зліпків ще не записано';
+        }
+        if (countBadge) countBadge.textContent = VaultStore.state.snapshots.length + ' Зліпків';
+        if (logBadge) logBadge.textContent = VaultStore.state.snapshots.length + ' записів';
+      },
+
+      renderNetWorthChart() {
+        const ctx = document.getElementById('netWorthChart');
+        if (!ctx) return;
+        if (this.charts.netWorth) this.charts.netWorth.destroy();
+
+        const filtered = VaultStore.getFilteredSnapshots();
+        const labels = filtered.map(s => {
+          const [y, m, d] = s.date.split('-');
+          const monthNames = ['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
+          return monthNames[parseInt(m)-1] + ' ' + d;
+        });
+
+        const dataValues = filtered.map(s => {
+          const netUSD = VaultStore.calculateSnapshotNetWorthUSD(s);
+          return VaultStore.fromUSD(netUSD, VaultStore.state.currentCurrency);
+        });
+
+        const chartCtx = ctx.getContext('2d');
+        const gradient = chartCtx.createLinearGradient(0, 0, 0, 220);
+        gradient.addColorStop(0, 'rgba(16, 185, 129, 0.42)');
+        gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
+
+        this.charts.netWorth = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [{
+              label: 'Historical Net Worth',
+              data: dataValues,
+              borderColor: '#10b981',
+              borderWidth: 2.5,
+              pointBackgroundColor: '#10b981',
+              pointBorderColor: '#07080a',
+              pointBorderWidth: 2,
+              pointRadius: 4,
+              pointHoverRadius: 7,
+              fill: true,
+              backgroundColor: gradient,
+              tension: 0.35
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(17, 19, 23, 0.95)',
+                borderColor: 'rgba(16, 185, 129, 0.3)',
+                borderWidth: 1,
+                callbacks: {
+                  label: (c) => 'Капітал: ' + VaultStore.formatCurrency(c.parsed.y),
+                  afterLabel: (c) => {
+                    const snap = filtered[c.dataIndex];
+                    return snap && snap.note ? ('Примітка: ' + snap.note) : '';
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { grid: { display: false, drawBorder: false }, ticks: { color: '#6b7280', font: { size: 10, family: 'Inter' } } },
+              y: {
+                grid: { color: 'rgba(255, 255, 255, 0.05)', drawBorder: false },
+                ticks: {
+                  color: '#6b7280',
+                  font: { size: 10, family: 'JetBrains Mono' },
+                  callback: (val) => {
+                    const sym = VaultStore.state.currencySymbols[VaultStore.state.currentCurrency] || '$';
+                    return val >= 1000 ? (sym + (val / 1000).toFixed(0) + 'k') : (sym + val);
+                  }
+                }
+              }
+            }
+          }
+        });
+      },
+
+      renderMultiAccountChart() {
+        const ctx = document.getElementById('multiAccountChart');
+        if (!ctx) return;
+        if (this.charts.multiAccount) this.charts.multiAccount.destroy();
+
+        const filtered = VaultStore.getFilteredSnapshots();
+        const labels = filtered.map(s => {
+          const [y, m, d] = s.date.split('-');
+          const monthNames = ['Січ','Лют','Бер','Кві','Тра','Чер','Лип','Сер','Вер','Жов','Лис','Гру'];
+          return monthNames[parseInt(m)-1] + ' ' + d;
+        });
+
+        const datasets = VaultStore.state.accounts.map((acc, index) => {
+          const balancesAcrossDates = filtered.map(s => {
+            const rawBal = (s.balances && s.balances[acc.id] !== undefined) ? s.balances[acc.id] : 0;
+            return VaultStore.convert(rawBal, acc.nativeCurrency, VaultStore.state.currentCurrency);
+          });
+
+          const rawBalancesAcrossDates = filtered.map(s => {
+            return (s.balances && s.balances[acc.id] !== undefined) ? s.balances[acc.id] : 0;
+          });
+
+          const chartColor = this.getAccountChartColor(acc, index);
+          const isHex = chartColor.startsWith('#');
+          const bgColor = isHex ? (chartColor + '25') : chartColor.replace('hsl', 'hsla').replace(')', ', 0.2)');
+
+          return {
+            label: acc.name,
+            accountRef: acc,
+            rawBalances: rawBalancesAcrossDates,
+            data: balancesAcrossDates,
+            borderColor: chartColor,
+            backgroundColor: bgColor,
+            borderWidth: 2,
+            tension: 0.32,
+            pointRadius: 3,
+            pointHoverRadius: 6
+          };
+        });
+
+        this.charts.multiAccount = new Chart(ctx, {
+          type: this.chartViewMode,
+          data: { labels, datasets },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                display: true,
+                position: 'top',
+                labels: { boxWidth: 8, boxHeight: 8, color: '#9ca3af', font: { size: 10, family: 'Inter' } }
+              },
+              tooltip: {
+                backgroundColor: 'rgba(17, 19, 23, 0.95)',
+                borderColor: 'rgba(255, 255, 255, 0.1)',
+                borderWidth: 1,
+                callbacks: {
+                  label: (ctx) => {
+                    const ds = ctx.dataset;
+                    const converted = VaultStore.formatCurrency(ctx.parsed.y);
+                    const acc = ds.accountRef;
+                    if (acc && ds.rawBalances && ds.rawBalances[ctx.dataIndex] !== undefined) {
+                      const raw = Number(ds.rawBalances[ctx.dataIndex]).toLocaleString();
+                      if (acc.nativeCurrency !== VaultStore.state.currentCurrency) {
+                        return ds.label + ': ' + converted + ' [Оригінал: ' + acc.nativeCurrency + ' ' + raw + ']';
+                      }
+                    }
+                    return ds.label + ': ' + converted;
+                  }
+                }
+              }
+            },
+            scales: {
+              x: { grid: { display: false, drawBorder: false }, ticks: { color: '#6b7280', font: { size: 10 } } },
+              y: {
+                grid: { color: 'rgba(255, 255, 255, 0.05)', drawBorder: false },
+                ticks: {
+                  color: '#6b7280',
+                  font: { size: 10, family: 'JetBrains Mono' },
+                  callback: (val) => {
+                    const sym = VaultStore.state.currencySymbols[VaultStore.state.currentCurrency] || '$';
+                    return val >= 1000 ? (sym + (val / 1000).toFixed(0) + 'k') : (sym + val);
+                  }
+                }
+              }
+            }
+          }
+        });
+      },
+
+      renderDoughnutChart() {
+        const ctx = document.getElementById('allocationDoughnutChart');
+        if (!ctx) return;
+        if (this.charts.doughnut) this.charts.doughnut.destroy();
+
+        const latest = VaultStore.getLatestSnapshot();
+        const categoryTotals = {};
+        
+        if (latest && latest.balances) {
+          VaultStore.state.accounts.forEach(acc => {
+            const raw = latest.balances[acc.id] || 0;
+            const converted = VaultStore.convert(raw, acc.nativeCurrency, VaultStore.state.currentCurrency);
+            categoryTotals[acc.category] = (categoryTotals[acc.category] || 0) + converted;
+          });
+        }
+
+        const categoryColorMap = {
+          DebitCard: '#3b82f6',
+          Checking: '#10b981',
+          Savings: '#06b6d4',
+          Investment: '#8b5cf6',
+          Crypto: '#f59e0b',
+          RealEstate: '#ec4899'
+        };
+
+        const rawCategories = Object.keys(categoryTotals);
+        const labels = rawCategories.map(cat => this.getCategoryLabel(cat));
+        const data = Object.values(categoryTotals);
+        const bgColors = rawCategories.map(cat => categoryColorMap[cat] || '#10b981');
+
+        this.charts.doughnut = new Chart(ctx, {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{
+              data,
+              backgroundColor: bgColors.slice(0, labels.length),
+              borderWidth: 2,
+              borderColor: '#07080a',
+              hoverOffset: 8
+            }]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            cutout: '72%',
+            plugins: {
+              legend: { display: false },
+              tooltip: {
+                backgroundColor: 'rgba(17, 19, 23, 0.95)',
+                callbacks: { label: (c) => c.label + ': ' + VaultStore.formatCurrency(c.parsed) }
+              }
+            }
+          }
+        });
+
+        const legendContainer = document.getElementById('allocationLegendContainer');
+        if (!legendContainer) return;
+        legendContainer.innerHTML = '';
+        const total = data.reduce((a, b) => a + b, 0) || 1;
+
+        labels.forEach((catLabel, idx) => {
+          const rawCat = rawCategories[idx];
+          const amount = categoryTotals[rawCat] || 0;
+          const pct = ((amount / total) * 100).toFixed(1);
+          const el = document.createElement('div');
+          el.className = 'flex items-center space-x-2 text-xs p-2 rounded-xl bg-surface/60 border border-white/5';
+          el.innerHTML = `
+            <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${bgColors[idx % bgColors.length]}"></span>
+            <div class="truncate">
+              <span class="text-gray-300 font-medium">${catLabel}</span>
+              <span class="text-gray-500 font-mono text-[10px]"> (${pct}%)</span>
+            </div>
+          `;
+          legendContainer.appendChild(el);
+        });
+      },
+
+      renderSnapshotHistoryLog() {
+        const container = document.getElementById('snapshotHistoryContainer');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (VaultStore.state.snapshots.length === 0) {
+          container.innerHTML = `
+            <div class="glass-card rounded-2xl p-6 text-center text-xs text-gray-500">
+              Немає записаних зліпків. Натисніть центральну кнопку <span class="text-emerald-400 font-bold">+</span>, щоб створити перший запис у вашій коморці!
+            </div>
+          `;
+          return;
+        }
+
+        const reversed = [...VaultStore.state.snapshots].reverse();
+
+        reversed.forEach((snap, idx) => {
+          const totalValUSD = VaultStore.calculateSnapshotNetWorthUSD(snap);
+          const convertedVal = VaultStore.fromUSD(totalValUSD, VaultStore.state.currentCurrency);
+
+          const row = document.createElement('div');
+          row.className = 'glass-card-interactive rounded-2xl p-4 flex items-center justify-between space-x-3';
+          row.innerHTML = `
+            <div class="flex items-center space-x-3.5 truncate">
+              <div class="w-10 h-10 rounded-xl bg-surface border border-white/5 flex items-center justify-center shrink-0 text-emerald-400 font-bold font-mono text-xs">
+                ${snap.date.split('-')[1]}/${snap.date.split('-')[2]}
+              </div>
+              <div class="truncate">
+                <p class="text-xs font-bold text-gray-100 flex items-center gap-2">
+                  ${snap.date}
+                  ${idx === 0 ? '<span class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-400">Останній</span>' : ''}
+                </p>
+                <p class="text-[11px] text-gray-400 truncate mt-0.5">
+                  ${snap.note || 'Фіксація стану балансу'}
+                </p>
+              </div>
+            </div>
+
+            <div class="text-right flex items-center space-x-3 shrink-0">
+              <div>
+                <p class="text-xs font-bold font-mono text-white">${VaultStore.formatCurrency(convertedVal)}</p>
+                <p class="text-[10px] text-gray-500 font-mono">${Object.keys(snap.balances || {}).length} рахунків</p>
+              </div>
+              <button class="delete-snap-btn text-gray-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-white/5 transition-colors cursor-pointer" data-id="${snap.id}" title="Видалити зліпок з хмари">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </div>
+          `;
+          container.appendChild(row);
+        });
+
+        container.querySelectorAll('.delete-snap-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-id');
+            if (confirm('Видалити цей зліпок балансу з хмари та пристрою?')) {
+              await VaultFirebase.deleteSnapshotFromCloud(id);
+            }
+          });
+        });
+      },
+
+      renderAccountsManagerList() {
+        const container = document.getElementById('managerAccountsList');
+        if (!container) return;
+        container.innerHTML = '';
+
+        if (VaultStore.state.accounts.length === 0) {
+          container.innerHTML = `
+            <div class="col-span-full py-8 text-center text-xs text-gray-400 space-y-3 glass-card rounded-2xl p-6">
+              <p class="text-sm font-semibold text-gray-300">Ваша коморка ще не має доданих рахунків</p>
+              <p class="text-[11px] text-gray-500">Створіть свій власний рахунок або скористайтеся швидким стартом:</p>
+              <button type="button" id="emptySeedStarterBtn" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-oled font-bold text-xs inline-flex items-center space-x-2 shadow-neon transition-all cursor-pointer">
+                <span>📦 Додати базовий набір (Картка, Готівка, IBKR)</span>
+              </button>
+            </div>
+          `;
+          const seedBtn = document.getElementById('emptySeedStarterBtn');
+          if (seedBtn) {
+            seedBtn.addEventListener('click', async () => {
+              await VaultFirebase.seedStarterAccounts();
+            });
+          }
+          return;
+        }
+
+        VaultStore.state.accounts.forEach(acc => {
+          const latestBalance = VaultStore.getAccountLatestBalance(acc.id);
+          const convertedVal = VaultStore.convert(latestBalance, acc.nativeCurrency, VaultStore.state.currentCurrency);
+
+          const card = document.createElement('div');
+          card.className = 'p-4 rounded-2xl bg-surface/80 border border-white/5 flex items-center justify-between space-x-3';
+          card.innerHTML = `
+            <div class="flex items-center space-x-3 truncate">
+              <span class="w-3.5 h-3.5 rounded-full shrink-0" style="background-color: ${acc.color || '#10b981'}"></span>
+              <div class="truncate">
+                <p class="text-xs font-bold text-gray-200 truncate">${acc.name}</p>
+                <p class="text-[10px] text-gray-500 font-mono">${this.getCategoryLabel(acc.category)} • Валюта: ${acc.nativeCurrency}</p>
+              </div>
+            </div>
+            
+            <div class="text-right flex items-center space-x-2 shrink-0">
+              <div>
+                <p class="text-xs font-mono font-bold text-white">${VaultStore.formatCurrency(convertedVal)}</p>
+                <p class="text-[9px] text-gray-500 font-mono">${acc.nativeCurrency} ${Number(latestBalance).toLocaleString()}</p>
+              </div>
+              <button class="delete-acc-btn text-gray-500 hover:text-red-400 p-1.5 rounded-lg hover:bg-white/5 cursor-pointer" data-id="${acc.id}" title="Видалити рахунок з хмари">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+              </button>
+            </div>
+          `;
+          container.appendChild(card);
+        });
+
+        container.querySelectorAll('.delete-acc-btn').forEach(btn => {
+          btn.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            const id = btn.getAttribute('data-id');
+            if (confirm('Видалити цей рахунок з хмари? Збережені історичні зліпки залишаться.')) {
+              await VaultFirebase.deleteAccountFromCloud(id);
+            }
+          });
+        });
+      },
+
+      renderFxMatrix() {
+        const matrixContainer = document.getElementById('fxMatrixList');
+        const officialGrid = document.getElementById('nbuOfficialRatesGrid');
+        const dateText = document.getElementById('nbuExchangeDateText');
+        const statusBadge = document.getElementById('nbuApiStatusBadge');
+        const selectedBaseCode = document.getElementById('fxSelectedBaseCode');
+
+        if (dateText) {
+          dateText.textContent = VaultStore.state.nbuLastSyncDate 
+            ? ('Офіційний курс НБУ на: ' + VaultStore.state.nbuLastSyncDate)
+            : 'Підключення до НБУ API...';
+        }
+
+        if (statusBadge) {
+          if (VaultStore.state.nbuSyncStatus === 'synced') {
+            statusBadge.textContent = 'Наживо (bank.gov.ua)';
+            statusBadge.className = 'text-emerald-400 font-bold';
+          } else if (VaultStore.state.nbuSyncStatus === 'syncing') {
+            statusBadge.textContent = 'Оновлення курсів...';
+            statusBadge.className = 'text-cyan-400 font-bold animate-pulse';
+          } else if (VaultStore.state.nbuSyncStatus === 'cached') {
+            statusBadge.textContent = 'Кеш останньої сесії';
+            statusBadge.className = 'text-accentAmber font-bold';
+          } else {
+            statusBadge.textContent = 'Очікування зв’язку';
+            statusBadge.className = 'text-gray-400 font-bold';
+          }
+        }
+
+        if (selectedBaseCode) {
+          selectedBaseCode.textContent = VaultStore.state.currentCurrency;
+        }
+
+        if (officialGrid) {
+          officialGrid.innerHTML = '';
+          const nbuCurrencies = [
+            { code: 'USD', name: 'Долар США', symbol: '$' },
+            { code: 'EUR', name: 'Євро', symbol: '€' },
+            { code: 'GBP', name: 'Фунт стерлінгів', symbol: '£' },
+            { code: 'PLN', name: 'Польський злотий', symbol: 'zł' },
+            { code: 'CAD', name: 'Канадський долар', symbol: 'CA$' },
+            { code: 'JPY', name: 'Японська єна', symbol: '¥' }
+          ];
+
+          nbuCurrencies.forEach(item => {
+            const rawRate = VaultStore.state.nbuRawRates[item.code];
+            const formattedRate = rawRate ? rawRate.toFixed(item.code === 'JPY' ? 4 : 2) : '—';
+            const card = document.createElement('div');
+            card.className = 'p-2 rounded-xl bg-surface/80 border border-white/5 flex items-center justify-between';
+            card.innerHTML = `
+              <div class="flex items-center space-x-2">
+                <span class="w-6 h-6 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 font-bold text-[10px] flex items-center justify-center">${item.symbol}</span>
+                <div>
+                  <p class="text-xs font-bold text-gray-200">1 ${item.code}</p>
+                  <p class="text-[9px] text-gray-500">${item.name}</p>
+                </div>
+              </div>
+              <span class="text-xs font-bold text-emerald-400 font-mono">${formattedRate} ₴</span>
+            `;
+            officialGrid.appendChild(card);
+          });
+        }
+
+        if (matrixContainer) {
+          matrixContainer.innerHTML = '';
+          const base = VaultStore.state.currentCurrency;
+          const rates = VaultStore.state.exchangeRates;
+
+          Object.keys(rates).forEach(code => {
+            if (code === base) return;
+            const rateAgainstCurrent = (rates[code] / rates[base]).toFixed(code === 'JPY' ? 2 : 4);
+            const div = document.createElement('div');
+            div.className = 'p-2 rounded-xl bg-surface/60 border border-white/5 flex items-center justify-between';
+            div.innerHTML = `
+              <span class="text-gray-400 font-medium">${base} / ${code}</span>
+              <span class="text-emerald-400 font-bold font-mono">${rateAgainstCurrent}</span>
+            `;
+            matrixContainer.appendChild(div);
+          });
+        }
+
+        const fxLastUpdated = document.getElementById('fxLastUpdated');
+        if (fxLastUpdated) {
+          fxLastUpdated.textContent = 'База: ' + VaultStore.state.currentCurrency + ' • NBU Sync';
+        }
+
+        const headerNbuRatesText = document.getElementById('headerNbuRatesText');
+        if (headerNbuRatesText && VaultStore.state.nbuRawRates.USD) {
+          const usd = VaultStore.state.nbuRawRates.USD.toFixed(2);
+          const eur = VaultStore.state.nbuRawRates.EUR ? VaultStore.state.nbuRawRates.EUR.toFixed(2) : '';
+          const pln = VaultStore.state.nbuRawRates.PLN ? VaultStore.state.nbuRawRates.PLN.toFixed(2) : '';
+          headerNbuRatesText.textContent = '$ ' + usd + ' • € ' + eur + (pln ? ' • zł ' + pln : '');
+        }
+      },
+
+      renderChatMessages() {
+        const container = document.getElementById('chatMessagesContainer');
+        if (!container) return;
+        container.innerHTML = '';
+
+        VaultStore.state.chatMessages.forEach(msg => {
+          const bubble = document.createElement('div');
+          bubble.className = 'flex flex-col ' + (msg.sender === 'user' ? 'items-end' : 'items-start') + ' chat-bubble-animate';
+
+          const contentClass = msg.sender === 'user'
+            ? 'bg-emerald-500 text-oled font-medium rounded-2xl rounded-tr-sm px-4 py-2.5 max-w-[85%] shadow-neon'
+            : 'glass-card border border-white/10 text-gray-200 rounded-2xl rounded-tl-sm px-4 py-3 max-w-[90%] shadow-sm';
+
+          let formattedText = msg.text.replace(/\*\*(.*?)\*\*/g, '<strong class="text-emerald-400 font-semibold">$1</strong>');
+
+          bubble.innerHTML = `
+            <div class="${contentClass}">
+              ${formattedText}
+            </div>
+            <span class="text-[9px] font-mono text-gray-500 mt-1 px-1">${msg.timestamp}</span>
+          `;
+          container.appendChild(bubble);
+        });
+
+        container.scrollTop = container.scrollHeight;
+      }
+    };
+
+    /**
+     * AI Financial Analyst Context-Aware Engine
+     */
+    const VaultAdvisorEngine = {
+      handleUserMessage(query) {
+        VaultStore.addChatMessage('user', query);
+        VaultUI.renderChatMessages();
+
+        setTimeout(() => {
+          const response = this.generateContextualResponse(query);
+          VaultStore.addChatMessage('advisor', response);
+          VaultUI.renderChatMessages();
+        }, 550);
+      },
+
+      generateContextualResponse(prompt) {
+        const p = prompt.toLowerCase();
+        const netWorth = VaultStore.getCurrentNetWorthInSelectedCurrency();
+        const formattedNetWorth = VaultStore.formatCurrency(netWorth);
+        const liquid = VaultStore.getLiquidCashInSelectedCurrency();
+        const formattedLiquid = VaultStore.formatCurrency(liquid);
+        const curr = VaultStore.state.currentCurrency;
+        const totalSnapshots = VaultStore.state.snapshots.length;
+
+        if (p.includes('velocity') || p.includes('швидкість') || p.includes('snapshot') || p.includes('зліп')) {
+          const firstSnap = VaultStore.state.snapshots[0];
+          const latestSnap = VaultStore.getLatestSnapshot();
+          if (firstSnap && latestSnap && firstSnap !== latestSnap) {
+            const firstVal = VaultStore.fromUSD(VaultStore.calculateSnapshotNetWorthUSD(firstSnap), curr);
+            const totalGrowth = netWorth - firstVal;
+            const pctGrowth = (((netWorth - firstVal) / firstVal) * 100).toFixed(1);
+            return '**Аналіз швидкості накопичення:** За **' + totalSnapshots + ' зафіксованих зліпків** (від ' + firstSnap.date + ' до ' + latestSnap.date + ') ваш капітал змінився на **' + VaultStore.formatCurrency(totalGrowth) + '** (' + (pctGrowth >= 0 ? '+' : '') + pctGrowth + '%). Регулярна фіксація зліпків через кнопку "+" дає точний розрахунок динаміки капіталу.';
+          }
+          return 'У вашій персональній коморці зараз **' + totalSnapshots + ' зліпків**. Загальний чистий капітал становить **' + formattedNetWorth + '** у **' + curr + '**. Продовжуйте додавати щотижневі зрізи для високої точності аналітики.';
+        }
+
+        if (p.includes('forecast') || p.includes('прогноз') || p.includes('growth') || p.includes('ріст')) {
+          const proj8 = VaultStore.formatCurrency(netWorth * Math.pow(1.08, 5));
+          const proj12 = VaultStore.formatCurrency(netWorth * Math.pow(1.12, 5));
+          return '**5-річний прогноз за складною відсотковою ставкою:**\n• Консервативна модель (8% річних): **' + proj8 + '**\n• Помірне зростання (12% річних): **' + proj12 + '**\nПоточна ліквідна подушка **' + formattedLiquid + '** забезпечує захист від волатильності ринку.';
+        }
+
+        return 'Ваша хронологічна історія капіталу зафіксована у **' + VaultStore.state.accounts.length + ' активах**. Поточна оцінка становить **' + formattedNetWorth + '** (' + curr + '). Що саме бажаєте проаналізувати сьогодні?';
+      }
+    };
+
+    // Bootstrap Lifecycle
+    document.addEventListener('DOMContentLoaded', async () => {
+      VaultStore.init();
+      VaultFirebase.init();
+      VaultUI.init();
+      await VaultNBU.init();
+    });
+  </script>
+</body>
+</html>
